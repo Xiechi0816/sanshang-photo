@@ -1,0 +1,40 @@
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC",system-ui,sans-serif;background:#F7F3EB;color:#2A2A2A;font-size:18px}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 120px}
+header{background:#1E4D45;color:#fff;padding:18px 16px}header h1{margin:0;font-size:26px}
+.reassure{position:sticky;top:0;background:#FDF3D7;color:#7A5200;padding:12px 16px;font-weight:700;z-index:5}
+.card{background:#fff;border:1px solid #E6DFD3;border-radius:14px;padding:16px;margin:14px 0}
+label{display:block;font-weight:700;margin:12px 0 6px}
+input,select,textarea{width:100%;font-size:18px;padding:12px;border:1px solid #E6DFD3;border-radius:10px;background:#fff}
+button{font-size:20px;font-weight:700;border:0;border-radius:12px;padding:16px;width:100%;cursor:pointer}
+.primary{background:#1E4D45;color:#fff}.secondary{background:#fff;border:2px solid #1E4D45;color:#1E4D45}
+.pick{background:#B04A26;color:#fff;font-size:22px}
+#thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+#progress{font-size:28px;font-weight:800;text-align:center;margin:10px 0}
+.bar{height:18px;background:#E6DFD3;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:#1E4D45;width:0;transition:width .2s}
+.muted{color:#6B665E;font-size:15px}.warn{background:#FDF3D7;color:#7A5200;border-radius:10px;padding:12px;font-weight:700}
+.order{border:1px solid #E6DFD3;border-radius:12px;padding:14px;margin:10px 0;background:#fff}
+.order .state{display:inline-block;background:#1E4D45;color:#fff;border-radius:999px;padding:2px 12px;font-size:15px}
+.order button{margin-top:8px}
+[hidden]{display:none !important}
+.paybox{background:#FDF3D7;color:#5A3D00;border-radius:12px;padding:14px;margin:12px 0;font-size:19px;line-height:1.6}
+.paybox .pay-title{font-size:20px;font-weight:800;margin-bottom:6px}
+.paybox ol{margin:6px 0 10px;padding-left:24px}.paybox li{margin:4px 0;font-weight:700}
+.pay-list{list-style:none;margin:8px 0 0;padding:0}
+.pay-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;padding:10px 0;border-top:1px solid #E6DFD3;font-size:20px}
+.pay-list li:first-child{border-top:0}
+.pay-list .k{min-width:5.5em;color:#6B665E;font-weight:700}
+.pay-list .v{font-weight:800}
+.big-num{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:26px;font-weight:800;letter-spacing:1px;word-break:break-all;user-select:all;-webkit-user-select:all}
+.copy-btn{margin-top:10px;font-size:18px;padding:12px}
+.copy-btn.copied{background:#1E4D45;color:#fff}
+.error-msg{background:#FBE4DC;color:#8A2E12;border-radius:10px;padding:12px;font-weight:700}
+.result{border:3px solid #1E4D45}
+.result-label{font-size:18px;color:#6B665E;font-weight:700}
+.order-id{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:32px;font-weight:900;color:#1E4D45;word-break:break-all;margin:4px 0;user-select:all;-webkit-user-select:all}
+.result-section{border-top:1px solid #E6DFD3;margin-top:14px;padding-top:12px}
+.result-section p{margin:4px 0;font-size:19px;line-height:1.6}
+.result-title{font-size:20px;font-weight:800;color:#1E4D45;margin-bottom:6px}
+.status{display:inline-block;background:#1E4D45;color:#fff;border-radius:999px;padding:6px 16px;font-size:20px;font-weight:800}
+.final-tip{margin-top:16px;background:#FDF3D7;color:#7A5200;border:2px solid #E0B44C;border-radius:12px;padding:16px;font-size:22px;font-weight:900;line-height:1.5}
+.in-store{margin-top:14px;background:#EAF2EF;color:#1E4D45;border-radius:10px;padding:12px 14px;font-size:18px;font-weight:800}

@@ -1,0 +1,298 @@
+"use strict";
+// 靜態上傳頁（GitHub Pages）：API 在 Supabase Edge（config.js 的 PHOTO_API_BASE）。
+// 照片向 API 拿 Drive resumable session 後由瀏覽器直傳 Drive，不經伺服器；訂單權杖只能操作自己這筆。
+const API = String(window.PHOTO_API_BASE || "").replace(/\/+$/, "");
+const params = new URLSearchParams(location.search);
+const MAX_PER_PICK = Math.min(50, Math.max(1, Number(params.get("maxPick")) || 40)); // 每次選取上限，第零期真機實測後定（約 30–50）
+const CONCURRENCY = 3; // 同時只傳 3 張，避免低階手機閃退
+const MAX_PER_ORDER = 199;
+
+const state = { files: [], seen: new Set(), orderId: null, orderToken: null, uploaded: 0, payCfg: null };
+const $ = (id) => document.getElementById(id);
+
+// 客人頁只有一般洗照片（4x6 / 3x5）。
+$("pickHint").textContent = `每次最多選 ${MAX_PER_PICK} 張，可分批加入；一筆訂單最多 ${MAX_PER_ORDER} 張，200 張以上請直接跟店家聯絡。`;
+
+function dedupeKey(f) { return `${f.name}|${f.size}|${f.lastModified}`; }
+
+$("pickBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = async (e) => {
+  const picked = [...e.target.files];
+  e.target.value = "";
+  if (picked.length > MAX_PER_PICK) {
+    alert(`一次最多選 ${MAX_PER_PICK} 張，您選了 ${picked.length} 張。請分批加入，照片不會不見。`);
+    return;
+  }
+  let added = 0, skipped = 0;
+  for (const f of picked) {
+    const key = dedupeKey(f); // 去重比檔名＋大小＋修改時間，不讀全檔算雜湊（吃記憶體）
+    if (state.seen.has(key)) { skipped += 1; continue; }
+    const copiesNow = Number($("copies").value) || 1;
+    const printsNow = state.files.reduce((s, x) => s + x.copies, 0);
+    if (printsNow + copiesNow > MAX_PER_ORDER) { alert(`一筆訂單最多 ${MAX_PER_ORDER} 張（含每張份數），超過的請另開一筆或跟店家聯絡。`); break; }
+    state.seen.add(key);
+    state.files.push({ file: f, size: $("size").value, copies: Number($("copies").value), done: false });
+    added += 1;
+    addThumb(f);
+  }
+  updateProgress(`已加入 ${state.files.length} 張${skipped ? `（跳過重複 ${skipped} 張）` : ""}，可再分批加入`);
+  updateQuote();
+};
+
+// 只做小縮圖，不預覽原圖（原圖預覽是閃退主因）。縮圖併發上限 2，避免一次選 40 張同時解碼 OOM。
+let thumbActive = 0; const thumbQueue = [];
+function addThumb(file) { thumbQueue.push(file); pumpThumbs(); }
+async function pumpThumbs() {
+  if (thumbActive >= 2 || !thumbQueue.length) return;
+  thumbActive += 1;
+  try { await makeThumb(thumbQueue.shift()); } finally { thumbActive -= 1; pumpThumbs(); }
+}
+async function makeThumb(file) {
+  try {
+    const bmp = await createImageBitmap(file, { resizeWidth: 128, resizeHeight: 128, resizeQuality: "low" });
+    const canvas = document.createElement("canvas");
+    canvas.width = bmp.width; canvas.height = bmp.height;
+    canvas.getContext("2d").drawImage(bmp, 0, 0);
+    const img = document.createElement("img");
+    img.src = canvas.toDataURL("image/jpeg", 0.6);
+    img.alt = file.name;
+    $("thumbs").appendChild(img);
+    bmp.close();
+  } catch { /* HEIC 等無法解碼時不顯示縮圖，照樣上傳原檔 */ }
+}
+
+function items() {
+  const byKey = new Map();
+  for (const f of state.files) {
+    const k = `${f.size}|${f.copies}`;
+    byKey.set(k, (byKey.get(k) || 0) + 1);
+  }
+  return [...byKey.entries()].map(([k, count]) => {
+    const [size, copies] = k.split("|");
+    return { size, count, copies: Number(copies) };
+  });
+}
+
+let quoteSeq = 0;
+async function updateQuote() {
+  const seq = ++quoteSeq;
+  if (!state.files.length) { $("quoteBox").textContent = ""; return; }
+  const res = await fetch(`${API}/quote`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items() }) });
+  const data = await res.json();
+  if (seq !== quoteSeq) return;
+  const quote = data.quote;
+  if (!res.ok || !quote) { $("quoteBox").textContent = data.error || "試算失敗，請稍後再試"; return; }
+  $("quoteBox").textContent = quote.needsHuman
+    ? `共 ${quote.totalPrints} 張，量大由店家確認價格`
+    : `共 ${quote.totalPrints} 張，NT$ ${quote.total}${quote.topUp ? "；" + quote.topUp.message : ""}`;
+}
+
+function updateProgress(text) {
+  $("progress").textContent = text;
+  const total = state.files.length || 1;
+  $("barFill").style.width = Math.round((state.uploaded / total) * 100) + "%";
+}
+
+function fileKey(f) {
+  // 短識別碼（FNV-1a）：同一張重選會得到同一個 key，已傳完的自動跳過
+  let h = 0x811c9dc5;
+  for (const ch of `${dedupeKey(f.file)}|${f.size}|${f.copies}`) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+async function api(path, body) {
+  const res = await fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
+  return data;
+}
+async function uploadOne(orderId, item) {
+  const key = fileKey(item);
+  const f = item.file;
+  const auth = { orderId, orderToken: state.orderToken, key };
+  const s = await api("/upload-session", { ...auth, size: item.size, copies: item.copies, name: f.name, mime: f.type || "image/jpeg", bytes: f.size });
+  if (s.alreadyUploaded) return;
+  const put = await fetch(s.sessionUrl, { method: "PUT", headers: { "Content-Type": f.type || "image/jpeg" }, body: f });
+  if (!put.ok) { const e = new Error(`Drive HTTP ${put.status}`); e.status = put.status >= 500 || put.status === 429 ? put.status : 0; throw e; }
+  const meta = await put.json();
+  await api("/upload-complete", { ...auth, fileId: meta.id });
+}
+
+async function uploadAll(orderId) {
+  const queue = state.files.filter((f) => !f.done);
+  let index = 0;
+  async function worker() {
+    while (index < queue.length) {
+      const item = queue[index++];
+      let ok = false;
+      let lastErr = null;
+      for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+        try { await uploadOne(orderId, item); ok = true; }
+        catch (e) { lastErr = e; if (e.status && e.status >= 400 && e.status < 500 && e.status !== 429) break; } // 4xx 重試無用
+        if (!ok && attempt < 2) await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+      }
+      if (!ok) throw new Error(lastErr && lastErr.status >= 400 && lastErr.status < 500 ? lastErr.message : "上傳失敗，請檢查網路後重新送出，已傳完的會自動跳過");
+      item.done = true;
+      state.uploaded += 1;
+      updateProgress(`上傳中 ${state.uploaded} / ${state.files.length} 張，請勿離開`);
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+}
+
+// ---- 複製：先試 navigator.clipboard，LIFF 內可能被擋，退回 execCommand，再退回 prompt 讓客人長按複製 ----
+function legacyCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed"; ta.style.top = "0"; ta.style.left = "0"; ta.style.opacity = "0"; ta.style.fontSize = "16px";
+  document.body.appendChild(ta);
+  ta.focus(); ta.select();
+  try { ta.setSelectionRange(0, text.length); } catch {}
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+async function copyText(text, btn) {
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext !== false) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch { ok = false; }
+  if (!ok) ok = legacyCopy(text);
+  if (!ok) { window.prompt("請長按下方文字全選後複製：", text); }
+  if (btn) {
+    const original = btn.dataset.label || btn.textContent;
+    btn.dataset.label = original;
+    btn.textContent = ok ? "已複製 ✓" : "已顯示，請長按複製";
+    btn.classList.add("copied");
+    clearTimeout(btn._t);
+    btn._t = setTimeout(() => { btn.textContent = original; btn.classList.remove("copied"); }, 2000);
+  }
+  return ok;
+}
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function payRow(key, value, opts = {}) {
+  const li = el("li");
+  li.appendChild(el("span", "k", key));
+  li.appendChild(el("span", opts.big ? "v big-num" : "v", value));
+  if (opts.copy) {
+    const b = el("button", "secondary copy-btn", opts.copyLabel || "複製");
+    b.type = "button";
+    b.onclick = () => copyText(opts.copy, b);
+    li.appendChild(b);
+  }
+  return li;
+}
+
+// 送出前的付款區：先講順序（先送出拿編號→再匯款→備註寫編號），再條列代號／帳號；只列代號、帳號、金額、備註。
+function renderPaymentBox() {
+  const box = $("paymentBox");
+  box.textContent = "";
+  const cfg = state.payCfg;
+  box.appendChild(el("div", "pay-title", "要先轉帳的話，請照這個順序："));
+  const ol = el("ol");
+  ol.appendChild(el("li", null, "先按下方「送出訂單」，拿到訂單編號"));
+  ol.appendChild(el("li", null, "再用郵局轉帳匯款"));
+  ol.appendChild(el("li", null, "匯款備註欄輸入訂單編號"));
+  box.appendChild(ol);
+  if (!cfg) { box.appendChild(el("p", null, "收款資訊載入中…")); return; }
+  if (!cfg.ready) { box.appendChild(el("p", null, "郵局轉帳收款資訊待店家提供，店家確認後會傳給您，請先不要轉帳到其他帳號。")); return; }
+  const ul = el("ul", "pay-list");
+  ul.appendChild(payRow("銀行代號", cfg.bankCodeText || cfg.bankCode));
+  ul.appendChild(payRow("帳號", cfg.accountNumber, { big: true }));
+  ul.appendChild(payRow("金額", "送出訂單後顯示"));
+  ul.appendChild(payRow("備註", "請寫訂單編號"));
+  box.appendChild(ul);
+}
+
+// 送出後結果區：訂單編號大字＋複製、取件說明、轉帳條列、目前狀態、最後提醒。
+function renderResult(order, payment) {
+  $("result").hidden = false;
+  $("resOrderId").textContent = order.id;
+  $("copyOrderBtn").onclick = () => copyText(order.id, $("copyOrderBtn"));
+  $("resPickup").textContent = `取件時請報訂單編號（或取件碼 ${order.pickupCode}）。洗好會用 LINE 通知您來店取件。`;
+  const box = $("resPayment");
+  box.textContent = "";
+  if (!payment || payment.mode !== "transfer") {
+    box.appendChild(el("div", "paybox", (payment && payment.message) || "收款資訊待店家提供，請先不要轉帳。"));
+    return;
+  }
+  const wrap = el("div", "paybox");
+  wrap.appendChild(el("div", "pay-title", "已拿到訂單編號，現在可以匯款："));
+  const ul = el("ul", "pay-list");
+  ul.appendChild(payRow("銀行代號", payment.bankCodeText));
+  ul.appendChild(payRow("帳號", payment.accountNumber, { big: true, copy: payment.accountNumber, copyLabel: "複製帳號" }));
+  ul.appendChild(payRow("金額", payment.amountText));
+  ul.appendChild(payRow("備註", `請寫訂單編號 ${payment.memo}`));
+  wrap.appendChild(ul);
+  wrap.appendChild(el("p", null, "轉完請回報帳號後五碼，我們確認入帳後開洗。"));
+  box.appendChild(wrap);
+}
+
+function showError(msg) {
+  $("errorMsg").textContent = msg;
+  $("errorMsg").hidden = !msg;
+}
+
+// 電話前端先驗（後端同規則再驗一次）
+function validPhone(raw) {
+  let s = String(raw || "").normalize("NFKC").replace(/[\s\-()（）.]/g, "");
+  if (/^\+?886/.test(s)) s = "0" + s.replace(/^\+?886/, "").replace(/^0/, "");
+  return /^(09\d{8}|0[2-8]\d{7,8})$/.test(s);
+}
+
+$("submitBtn").onclick = async () => {
+  if (!state.files.length) { alert("請先加入照片"); return; }
+  if (!validPhone($("phone").value)) { showError("請填正確的聯絡電話（手機 09 開頭 10 碼，或市話含區碼）"); $("phone").focus(); return; }
+  $("submitBtn").disabled = true;
+  $("pickBtn").disabled = true;
+  showError("");
+  try {
+    if (!state.orderId) {
+      const res = await fetch(`${API}/orders`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nickname: $("nickname").value, phone: $("phone").value, items: items(), note: $("note").value }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "建單失敗");
+      state.orderId = data.order.id;
+      state.orderToken = data.orderToken;
+      renderResult(data.order, data.payment);
+      $("resStatus").textContent = "照片上傳中，請勿離開…";
+    }
+    let wakeLock = null;
+    try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+    try { await uploadAll(state.orderId); } finally { try { await wakeLock?.release(); } catch {} }
+    const res = await fetch(`${API}/orders/action`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: state.orderId, orderToken: state.orderToken, action: "submit", payFirst: $("payFirst").checked }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "送出失敗");
+    updateProgress(`完成！共 ${state.files.length} 張已送出`);
+    // 通知店家的結果要明講：測試單靜默不通知會讓下單的人以為系統沒收到（2026-12-18 22:13 實測）。
+    const notifyText = {
+      sent: "已通知店家",
+      queued: "通知店家排隊中，系統會自動重送",
+      "skipped-test": "這是測試訂單（稱呼或備註含「測試」），系統不會通知店家；要驗證通知請用不含「測試」的稱呼下單",
+      duplicate: "這筆訂單先前已送出過",
+      failed: "通知店家失敗，系統會自動重試",
+    }[data.momNotify && data.momNotify.status] || "";
+    $("resStatus").textContent = notifyText ? `${data.order.state}・${notifyText}` : data.order.state;
+    $("submitBtn").hidden = true;
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    $("submitBtn").disabled = false;
+    if (!state.orderId) $("pickBtn").disabled = false;
+  }
+};
+
+fetch(`${API}/payment-config`).then((r) => r.json()).then((cfg) => {
+  state.payCfg = cfg;
+  renderPaymentBox();
+}).catch(() => { state.payCfg = { ready: false }; renderPaymentBox(); });
+

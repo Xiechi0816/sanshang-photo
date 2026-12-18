@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>媽媽訂單頁｜三上照相館</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><h1>照片訂單（依時間分批）</h1></header>
+<div class="wrap">
+  <div class="card" id="login" hidden>
+    <label for="token">媽媽頁密語（只存在這台手機／電腦）</label>
+    <input id="token" type="password" autocomplete="current-password">
+    <button class="primary" id="saveToken">登入</button>
+  </div>
+  <p class="muted">每筆訂單一個資料夾、不同時間不混批。照片在 Google Drive 專帳，店裡電腦開雲端硬碟就能下載整夾；這頁負責看狀態與按確認。</p>
+  <button class="secondary" id="refresh">重新整理</button>
+  <button class="secondary" id="exportOrders">匯出訂單表</button>
+  <button class="secondary" id="exportLedger">匯出收付流水</button>
+  <button class="secondary" id="logout">登出</button>
+  <div id="orders"></div>
+</div>
+<script src="config.js"></script>
+<script src="admin.js"></script>
+</body></html>
