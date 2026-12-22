@@ -14,13 +14,25 @@ async function call(path, opts = {}) {
   return res;
 }
 
+// 收款動作帶識別碼：沒收到回應時保留，下次輸入同樣金額會用同一個，伺服器就不會記兩次。
+const requestIds = new Map();
+let busy = false;
 async function act(id, action, extra = {}) {
+  if (busy) return;
+  busy = true;
+  const key = `${id}|${action}|${extra.amount}`;
+  if ("amount" in extra) {
+    if (!requestIds.has(key)) requestIds.set(key, Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
+    extra = { ...extra, requestId: requestIds.get(key) };
+  }
   try {
     const res = await call("/orders/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action, ...extra }) });
     const data = await res.json();
+    if (res.status < 500) requestIds.delete(key);
     if (!res.ok) alert(data.error || "操作失敗");
     else if (action === "ready") alert(`已改成「洗好待取」。\n系統不會自動通知客人，請打電話 ${data.order.phone || "（未留）"} 或用 LINE 告訴客人來取件。`);
   } catch (e) { alert(e.message); }
+  busy = false;
   load();
 }
 
