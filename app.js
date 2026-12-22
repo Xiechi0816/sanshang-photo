@@ -73,6 +73,35 @@ function items() {
   });
 }
 
+// 這次送出的識別碼：同一批照片＋同樣資料重按（或頁面重開後重選同一批）都用同一個，伺服器會接續同一筆訂單。
+// 只存雜湊與隨機碼，不把姓名電話存在手機裡；一天後失效。
+const REQUEST_KEY = "sanshang-photo-request";
+const REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
+function hash36(text) {
+  let h = 0x811c9dc5;
+  for (const ch of text) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+function newId() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+function requestId() {
+  const batch = state.files.map((f) => `${dedupeKey(f.file)}|${f.size}|${f.copies}`).sort().join("\n");
+  const print = hash36([$("nickname").value.trim(), $("phone").value.trim(), $("note").value, batch].join("\n"));
+  if (state.request && state.request.print === print) return state.request.id;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(REQUEST_KEY) || "null"); } catch {}
+  const usable = saved && saved.print === print && Date.now() - saved.at < REQUEST_TTL_MS;
+  state.request = usable ? saved : { print, id: newId(), at: Date.now() };
+  try { localStorage.setItem(REQUEST_KEY, JSON.stringify(state.request)); } catch {}
+  return state.request.id;
+}
+function clearRequest() {
+  state.request = null;
+  try { localStorage.removeItem(REQUEST_KEY); } catch {}
+}
+
 let quoteSeq = 0;
 async function updateQuote() {
   const seq = ++quoteSeq;
@@ -94,15 +123,13 @@ function updateProgress(text) {
 }
 
 function fileKey(f) {
-  // 短識別碼（FNV-1a）：同一張重選會得到同一個 key，已傳完的自動跳過
-  let h = 0x811c9dc5;
-  for (const ch of `${dedupeKey(f.file)}|${f.size}|${f.copies}`) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(36);
+  // 短識別碼（FNV-1a 加檔案大小）：同一張重選會得到同一個 key，已傳完的自動跳過
+  return `${hash36(`${dedupeKey(f.file)}|${f.size}|${f.copies}`)}-${f.file.size.toString(36)}`;
 }
 async function api(path, body) {
   const res = await fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; throw e; }
+  if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.status = res.status; e.code = data.code; throw e; }
   return data;
 }
 async function uploadOne(orderId, item) {
@@ -216,7 +243,7 @@ function renderResult(order, payment) {
   $("result").hidden = false;
   $("resOrderId").textContent = order.id;
   $("copyOrderBtn").onclick = () => copyText(order.id, $("copyOrderBtn"));
-  $("resPickup").textContent = `取件時請報訂單編號（或取件碼 ${order.pickupCode}）。洗好會用 LINE 通知您來店取件。`;
+  $("resPickup").textContent = `取件時請報訂單編號（或取件碼 ${order.pickupCode}）。洗好後店家會用電話或 LINE 通知您來店取件。`;
   const box = $("resPayment");
   box.textContent = "";
   if (!payment || payment.mode !== "transfer") {
@@ -235,6 +262,34 @@ function renderResult(order, payment) {
   box.appendChild(wrap);
 }
 
+// 轉帳後回報後五碼：店家對郵局明細時用。只有待付款的訂單才顯示。
+function renderLast5Form(order) {
+  const old = $("last5Box");
+  if (old) old.remove();
+  if (order.state !== "待付款") return;
+  const box = el("div", "paybox");
+  box.id = "last5Box";
+  box.appendChild(el("div", "pay-title", "轉帳後，請填轉出帳號的後五碼："));
+  const input = el("input");
+  input.id = "last5"; input.inputMode = "numeric"; input.maxLength = 5; input.placeholder = "例如：12345";
+  input.setAttribute("aria-label", "轉帳帳號後五碼");
+  const btn = el("button", "secondary", "送出後五碼");
+  btn.type = "button";
+  const msg = el("p", "muted", "還沒轉帳可以先不填，之後在 LINE 傳「訂單編號 後五碼」也可以。");
+  btn.onclick = async () => {
+    if (!/^\d{5}$/.test(input.value.trim())) { msg.textContent = "請填 5 位數字"; input.focus(); return; }
+    btn.disabled = true;
+    try {
+      const data = await api("/orders/action", { id: order.id, orderToken: state.orderToken, action: "report-payment", last5: input.value.trim() });
+      input.disabled = true;
+      msg.textContent = "已收到後五碼，店家核對郵局入帳明細後就會開洗。";
+      $("resStatus").textContent = data.order.state;
+    } catch (e) { btn.disabled = false; msg.textContent = e.message; }
+  };
+  box.append(input, btn, msg);
+  $("resPayment").appendChild(box);
+}
+
 function showError(msg) {
   $("errorMsg").textContent = msg;
   $("errorMsg").hidden = !msg;
@@ -249,6 +304,7 @@ function validPhone(raw) {
 
 $("submitBtn").onclick = async () => {
   if (!state.files.length) { alert("請先加入照片"); return; }
+  if (!$("nickname").value.trim()) { showError("請填您的稱呼（取件核對用）"); $("nickname").focus(); return; }
   if (!validPhone($("phone").value)) { showError("請填正確的聯絡電話（手機 09 開頭 10 碼，或市話含區碼）"); $("phone").focus(); return; }
   $("submitBtn").disabled = true;
   $("pickBtn").disabled = true;
@@ -256,7 +312,7 @@ $("submitBtn").onclick = async () => {
   try {
     if (!state.orderId) {
       const res = await fetch(`${API}/orders`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nickname: $("nickname").value, phone: $("phone").value, items: items(), note: $("note").value }) });
+        body: JSON.stringify({ nickname: $("nickname").value, phone: $("phone").value, items: items(), note: $("note").value, requestId: requestId() }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "建單失敗");
       state.orderId = data.order.id;
@@ -267,10 +323,15 @@ $("submitBtn").onclick = async () => {
     let wakeLock = null;
     try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
     try { await uploadAll(state.orderId); } finally { try { await wakeLock?.release(); } catch {} }
-    const res = await fetch(`${API}/orders/action`, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: state.orderId, orderToken: state.orderToken, action: "submit", payFirst: $("payFirst").checked }) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "送出失敗");
+    let data;
+    try {
+      data = await api("/orders/action", { id: state.orderId, orderToken: state.orderToken, action: "submit", payFirst: $("payFirst").checked });
+    } catch (e) {
+      // 伺服器說還沒收齊：下次按送出時每張重新核對，已收到的會自動跳過。
+      if (e.code === "UPLOAD_INCOMPLETE") { state.files.forEach((f) => { f.done = false; }); state.uploaded = 0; }
+      throw e;
+    }
+    clearRequest();
     updateProgress(`完成！共 ${state.files.length} 張已送出`);
     // 通知店家的結果要明講：測試單靜默不通知會讓下單的人以為系統沒收到（2026-12-18 22:13 實測）。
     const notifyText = {
@@ -281,6 +342,7 @@ $("submitBtn").onclick = async () => {
       failed: "通知店家失敗，系統會自動重試",
     }[data.momNotify && data.momNotify.status] || "";
     $("resStatus").textContent = notifyText ? `${data.order.state}・${notifyText}` : data.order.state;
+    renderLast5Form(data.order);
     $("submitBtn").hidden = true;
     $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {

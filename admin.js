@@ -19,25 +19,54 @@ async function act(id, action, extra = {}) {
     const res = await call("/orders/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action, ...extra }) });
     const data = await res.json();
     if (!res.ok) alert(data.error || "操作失敗");
+    else if (action === "ready") alert(`已改成「洗好待取」。\n系統不會自動通知客人，請打電話 ${data.order.phone || "（未留）"} 或用 LINE 告訴客人來取件。`);
   } catch (e) { alert(e.message); }
   load();
 }
 
-function buttonsFor(o) {
+// 還沒付的金額；價格待店家確認的不算
+const dueOf = (o) => (o.total == null ? 0 : o.total - (o.payment.confirmedAmount || 0));
+const CLOSED = ["已取件", "已取消", "逾期"];
+
+function buttonsFor(o, can) {
   const b = [];
   if (o.state === "待確認入帳") {
     b.push(`<button class="primary" data-act="confirm-payment" data-id="${esc(o.id)}">收到錢了，開始洗（${o.payment.reportedLast5 ? `客人回報後五碼 ${esc(o.payment.reportedLast5)}` : o.payment.reportedVia === "line-chat" ? "客人已在 LINE 傳訂單編號，請對郵局入帳明細" : "後五碼未回報"}）</button>`);
   }
-  if (o.state === "待洗") b.push(`<button class="primary" data-act="ready" data-id="${esc(o.id)}">洗好了，通知客人取件</button>`);
+  if (o.state === "待洗") b.push(`<button class="primary" data-act="ready" data-id="${esc(o.id)}">照片洗好了</button>`);
   if (o.state === "洗好待取") b.push(`<button class="primary" data-act="picked-up" data-id="${esc(o.id)}">客人已取件</button>`);
+  if (can.includes("record-balance") && ["待洗", "洗好待取", "已取件"].includes(o.state) && dueOf(o) > 0) b.push(`<button class="secondary" data-act="record-balance" data-id="${esc(o.id)}">收到尾款（還差 ${dueOf(o)} 元）</button>`);
+  if (can.includes("reject-payment") && o.state === "待確認入帳") b.push(`<button class="secondary" data-act="reject-payment" data-id="${esc(o.id)}">查不到入帳，退回待付款</button>`);
+  if (can.includes("cancel") && !CLOSED.includes(o.state)) b.push(`<button class="secondary" data-act="cancel" data-id="${esc(o.id)}">取消訂單</button>`);
   if (isTest(o)) b.push(`<button class="secondary" data-act="delete-test" data-id="${esc(o.id)}">清除測試單（連同照片資料夾）</button>`);
   return b.join(" ");
 }
 
+const VERIFY_TEXT = { PAID_VERIFIED: "系統已比對：金額與後五碼（或備註編號）相符。請看過郵局明細再按確認", MANUAL_REVIEW: "系統無法自動比對，請人工對郵局明細" };
+// 新版收的單（有 sizeFolders）檔名會寫「洗N份」；之前收的單檔名沒寫，同尺寸份數又不同時一定要問客人，不能猜。
+function copiesWarning(o) {
+  if (!o.items.some((l) => l.copies > 1)) return "";
+  if (o.sizeFolders) return "有照片要洗多份，份數寫在檔名（洗N份）";
+  const mixed = o.items.some((l) => o.items.some((x) => x.size === l.size && x.copies !== l.copies));
+  return mixed ? "同尺寸有不同份數，檔名看不出哪張洗幾份，請先問客人" : "同尺寸每張洗的份數都一樣，請照上面的份數洗";
+}
+// 需要媽媽留意的地方，沒有就不顯示
+function warningsFor(o) {
+  const w = [];
+  const expected = o.items.reduce((s, l) => s + l.count, 0);
+  if (o.submittedAt && o.uploadedCount < expected) w.push(`照片少 ${expected - o.uploadedCount} 張，請先跟客人確認`);
+  const copies = copiesWarning(o);
+  if (copies) w.push(copies);
+  if (o.state === "洗好待取") w.push("系統不會自動通知客人，請記得打電話或用 LINE 通知取件");
+  const v = o.state === "待確認入帳" && o.payment.verification;
+  if (v && VERIFY_TEXT[v.verdict]) w.push(VERIFY_TEXT[v.verdict]);
+  return w.map((t) => `<div><strong>${esc(t)}</strong></div>`).join("");
+}
+
 async function load() {
   if (!token()) return needLogin();
-  let orders;
-  try { orders = (await (await call("/orders")).json()).orders || []; } catch (e) { return; }
+  let orders, can;
+  try { const data = await (await call("/orders")).json(); orders = data.orders || []; can = data.actions || []; } catch (e) { return; }
   $("login").hidden = true;
   $("orders").innerHTML = orders.length ? orders.map((o) => `
     <div class="order">
@@ -45,9 +74,10 @@ async function load() {
       <div>${new Date(o.createdAt).toLocaleString("zh-TW")}・${esc(o.nickname)}・電話 ${esc(o.phone || "未留")}</div>
       <div>${o.items.map((l) => `${esc(l.label || l.size)}×${l.count}張${l.copies > 1 ? "×" + l.copies + "份" : ""}`).join("、")}，共 ${o.totalPrints} 張，${o.kind === "id-photo" ? "證件照價格待店家確認" : "NT$ " + (o.total ?? "轉真人報價")}</div>
       <div>已上傳 ${o.uploadedCount} 張</div>
+      ${warningsFor(o)}
       ${o.note ? `<div>備註：${esc(o.note)}</div>` : ""}
       <div class="muted">資料夾：${esc(o.folder || "")}</div>
-      ${buttonsFor(o)}
+      ${buttonsFor(o, can)}
     </div>`).join("") : "<p>目前沒有訂單</p>";
   document.querySelectorAll("[data-act]").forEach((btn) => {
     btn.onclick = () => {
@@ -56,6 +86,14 @@ async function load() {
         const amount = prompt(`請看銀行入帳明細確認金額（${o.deposit && o.deposit.required ? `訂金需至少 ${o.deposit.depositAmount}，` : ""}全付 ${o.total}），輸入實際入帳金額：`);
         if (amount === null) return;
         act(o.id, "confirm-payment", { amount: Number(amount) });
+      } else if (btn.dataset.act === "record-balance") {
+        const amount = prompt(`還差 ${dueOf(o)} 元，輸入這次實際收到的金額：`, dueOf(o));
+        if (amount !== null) act(o.id, "record-balance", { amount: Number(amount) });
+      } else if (btn.dataset.act === "reject-payment") {
+        if (confirm(`郵局明細查不到 ${o.id} 的入帳？訂單會退回「待付款」，請再聯絡客人。`)) act(o.id, "reject-payment");
+      } else if (btn.dataset.act === "cancel") {
+        const paid = o.payment.confirmedAmount || 0;
+        if (confirm(`確定取消訂單 ${o.id}？取消後不能復原，照片會留著。${paid ? `\n這筆已收 ${paid} 元，退款請自行處理。` : ""}`)) act(o.id, "cancel");
       } else if (btn.dataset.act === "delete-test") {
         if (confirm(`確定清除測試單 ${o.id}？照片資料夾也會一起刪掉。`)) act(o.id, "delete-test");
       } else {
