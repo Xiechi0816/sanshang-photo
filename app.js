@@ -6,6 +6,7 @@ const params = new URLSearchParams(location.search);
 const MAX_PER_PICK = Math.min(50, Math.max(1, Number(params.get("maxPick")) || 40)); // 每次選取上限，第零期真機實測後定（約 30–50）
 const CONCURRENCY = 3; // 同時只傳 3 張，避免低階手機閃退
 const MAX_PER_ORDER = 199;
+const MAX_FILE_BYTES = 60 * 1024 * 1024; // 和伺服器同一個上限
 
 const state = { files: [], seen: new Set(), orderId: null, orderToken: null, uploaded: 0, payCfg: null };
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,11 @@ const $ = (id) => document.getElementById(id);
 // 客人頁只有一般洗照片（4x6 / 3x5）。
 $("pickHint").textContent = `每次最多選 ${MAX_PER_PICK} 張，可分批加入；一筆訂單最多 ${MAX_PER_ORDER} 張，200 張以上請直接跟店家聯絡。`;
 
+// 選照片時就擋下伺服器一定不收的檔案，免得整筆訂單建好了才卡在那一張。
+function unusable(f) {
+  if (!f.size || f.size > MAX_FILE_BYTES) return true;
+  return Boolean(f.type) && !/^image\//.test(f.type) && !/\.(heic|heif|jpe?g|png)$/i.test(f.name);
+}
 function dedupeKey(f) { return `${f.name}|${f.size}|${f.lastModified}`; }
 
 $("pickBtn").onclick = () => $("fileInput").click();
@@ -24,8 +30,11 @@ $("fileInput").onchange = async (e) => {
     return;
   }
   let added = 0, skipped = 0;
+  const rejected = [];
   for (const f of picked) {
-    const key = dedupeKey(f); // 去重比檔名＋大小＋修改時間，不讀全檔算雜湊（吃記憶體）
+    if (unusable(f)) { rejected.push(f.name); continue; }
+    // 去重比檔名＋大小＋修改時間，不讀全檔算雜湊（吃記憶體）；同一張要洗兩種尺寸是正常需求，所以尺寸也算在內。
+    const key = `${dedupeKey(f)}|${$("size").value}`;
     if (state.seen.has(key)) { skipped += 1; continue; }
     const copiesNow = Number($("copies").value) || 1;
     const printsNow = state.files.reduce((s, x) => s + x.copies, 0);
@@ -36,6 +45,7 @@ $("fileInput").onchange = async (e) => {
     addThumb(f);
   }
   updateProgress(`已加入 ${state.files.length} 張${skipped ? `（跳過重複 ${skipped} 張）` : ""}，可再分批加入`);
+  if (rejected.length) alert(`有 ${rejected.length} 個檔案不能洗（不是照片、是空檔，或超過 60MB），已略過：\n${rejected.slice(0, 5).join("\n")}`);
   updateQuote();
 };
 
@@ -106,8 +116,15 @@ let quoteSeq = 0;
 async function updateQuote() {
   const seq = ++quoteSeq;
   if (!state.files.length) { $("quoteBox").textContent = ""; return; }
-  const res = await fetch(`${API}/quote`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items() }) });
-  const data = await res.json();
+  let res, data;
+  try {
+    res = await fetch(`${API}/quote`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items() }) });
+    data = await res.json();
+  } catch {
+    // 斷線時不能留著上一次的金額，會跟現在的張數對不上
+    if (seq === quoteSeq) $("quoteBox").textContent = "網路不穩，暫時算不出金額，送出訂單後會顯示";
+    return;
+  }
   if (seq !== quoteSeq) return;
   const quote = data.quote;
   if (!res.ok || !quote) { $("quoteBox").textContent = data.error || "試算失敗，請稍後再試"; return; }
@@ -163,7 +180,10 @@ async function uploadAll(orderId) {
       updateProgress(`上傳中 ${state.uploaded} / ${state.files.length} 張，請勿離開`);
     }
   }
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  // 有一張失敗也要等其他張傳完才回報；否則客人馬上重按，還在傳的那幾張會再傳一份。
+  const done = await Promise.allSettled(Array.from({ length: CONCURRENCY }, worker));
+  const failed = done.find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
 }
 
 // ---- 複製：先試 navigator.clipboard，LIFF 內可能被擋，退回 execCommand，再退回 prompt 讓客人長按複製 ----
@@ -302,12 +322,17 @@ function validPhone(raw) {
   return /^(09\d{8}|0[2-8]\d{7,8})$/.test(s);
 }
 
+// 訂單建好後，稱呼、電話、備註就定了；欄位鎖住，免得客人以為改了有效。
+function lockForm(locked) {
+  for (const id of ["pickBtn", "nickname", "phone", "note"]) $(id).disabled = locked;
+}
+
 $("submitBtn").onclick = async () => {
   if (!state.files.length) { alert("請先加入照片"); return; }
   if (!$("nickname").value.trim()) { showError("請填您的稱呼（取件核對用）"); $("nickname").focus(); return; }
   if (!validPhone($("phone").value)) { showError("請填正確的聯絡電話（手機 09 開頭 10 碼，或市話含區碼）"); $("phone").focus(); return; }
   $("submitBtn").disabled = true;
-  $("pickBtn").disabled = true;
+  lockForm(true);
   showError("");
   try {
     if (!state.orderId) {
@@ -319,6 +344,8 @@ $("submitBtn").onclick = async () => {
       state.orderToken = data.orderToken;
       renderResult(data.order, data.payment);
       $("resStatus").textContent = "照片上傳中，請勿離開…";
+      // 上次其實已經送出成功、只是沒收到回應，重開頁面又選了同一批：不用再傳，直接顯示結果。
+      if (data.order.state !== "待上傳") { state.files.forEach((f) => { f.done = true; }); state.uploaded = state.files.length; }
     }
     let wakeLock = null;
     try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
@@ -349,7 +376,7 @@ $("submitBtn").onclick = async () => {
     showError(err.message);
   } finally {
     $("submitBtn").disabled = false;
-    if (!state.orderId) $("pickBtn").disabled = false;
+    lockForm(Boolean(state.orderId));
   }
 };
 

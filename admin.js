@@ -7,6 +7,10 @@ const TOKEN_KEY = "sanshang-admin-token";
 const token = () => localStorage.getItem(TOKEN_KEY) || "";
 const isTest = (o) => Boolean(o.test || /測試|test/i.test(String(o.nickname || "")) || /測試/.test(String(o.note || "")));
 
+function showError(msg) {
+  const box = $("errorMsg");
+  if (box) { box.textContent = msg; box.hidden = !msg; } else if (msg) alert(msg);
+}
 function needLogin() { $("login").hidden = false; $("orders").innerHTML = ""; }
 async function call(path, opts = {}) {
   const res = await fetch(`${API}${path}`, { ...opts, headers: { ...(opts.headers || {}), "x-admin-token": token() } });
@@ -72,13 +76,24 @@ function warningsFor(o) {
   if (o.state === "洗好待取") w.push("系統不會自動通知客人，請記得打電話或用 LINE 通知取件");
   const v = o.state === "待確認入帳" && o.payment.verification;
   if (v && VERIFY_TEXT[v.verdict]) w.push(VERIFY_TEXT[v.verdict]);
+  if (["待洗", "洗好待取"].includes(o.state) && o.payment.reportedLast5 && !o.payment.confirmedAmount && dueOf(o) > 0) w.push(`客人說已經轉帳，後五碼 ${o.payment.reportedLast5}。請對郵局明細，有收到再按「收到尾款」`);
   return w.map((t) => `<div><strong>${esc(t)}</strong></div>`).join("");
 }
 
 async function load() {
   if (!token()) return needLogin();
   let orders, can;
-  try { const data = await (await call("/orders")).json(); orders = data.orders || []; can = data.actions || []; } catch (e) { return; }
+  try {
+    const res = await call("/orders");
+    const data = await res.json().catch(() => ({}));
+    // 讀取失敗不能當成「沒有訂單」，會讓人以為今天沒單。
+    if (!res.ok || !Array.isArray(data.orders)) throw new Error(data.error || `HTTP ${res.status}`);
+    orders = data.orders; can = data.actions || [];
+  } catch (e) {
+    showError($("login").hidden ? `讀不到最新訂單（${e.message}）。下面若有訂單，可能是舊的，請稍後按「重新整理」` : e.message);
+    return;
+  }
+  showError("");
   $("login").hidden = true;
   $("orders").innerHTML = orders.length ? orders.map((o) => `
     <div class="order">
@@ -97,6 +112,8 @@ async function load() {
       if (btn.dataset.act === "confirm-payment") {
         const amount = prompt(`請看銀行入帳明細確認金額（${o.deposit && o.deposit.required ? `訂金需至少 ${o.deposit.depositAmount}，` : ""}全付 ${o.total}），輸入實際入帳金額：`);
         if (amount === null) return;
+        // 多打一個 0 記下去就改不回來，所以超過應收金額要再問一次
+        if (Number(amount) > dueOf(o) && !confirm(`您輸入 ${Number(amount)} 元，比應收的 ${dueOf(o)} 元還多。確定郵局入帳真的是這個金額？`)) return;
         act(o.id, "confirm-payment", { amount: Number(amount) });
       } else if (btn.dataset.act === "record-balance") {
         const amount = prompt(`還差 ${dueOf(o)} 元，輸入這次實際收到的金額：`, dueOf(o));
@@ -127,7 +144,7 @@ async function download(path, name) {
 }
 
 $("saveToken").onclick = () => { localStorage.setItem(TOKEN_KEY, $("token").value.trim()); $("token").value = ""; load(); };
-$("logout").onclick = () => { localStorage.removeItem(TOKEN_KEY); needLogin(); };
+$("logout").onclick = () => { localStorage.removeItem(TOKEN_KEY); showError(""); needLogin(); };
 $("refresh").onclick = load;
 $("exportOrders").onclick = () => download("/orders/export.csv", "photo-orders.csv");
 $("exportLedger").onclick = () => download("/orders/ledger.csv", "photo-ledger.csv");
