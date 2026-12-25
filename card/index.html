@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>做雲端證件照卡片｜三上富祥照相館</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700&amp;family=Noto+Serif+TC:wght@900&amp;display=swap">
+<link rel="stylesheet" href="../p/top.css?v=1"><link rel="stylesheet" href="style.css?v=1"></head>
+<body>
+<div class="sky"><header class="cloud"><span class="brand"><img src="mark.svg" alt="" width="22" height="30">三上富祥照相館</span><h1>雲端證件照</h1></header></div>
+<nav id="nav" hidden><a href="../admin.html">洗照片訂單</a><button type="button" id="logout">登出</button></nav>
+
+<form id="login" hidden>
+  <label for="token">後台密語</label>
+  <input id="token" type="password" autocomplete="current-password" required>
+  <button class="main">登入</button>
+  <p class="msg" id="loginMsg" role="status"></p>
+  <p class="soft">和洗照片訂單後台同一組，登入一次，這台電腦就會記住。</p>
+</form>
+
+<main id="desk" hidden>
+  <form id="form" novalidate>
+    <h2 id="title">做一張卡片</h2>
+    <label class="drop" id="drop"><input type="file" id="file" accept="image/jpeg,image/png"><img id="thumb" alt="" hidden><span><b id="dropTitle">放照片的電子檔</b><i id="dropText">客人掃 QR code 看到的就是這張。
+拖進來，或按這裡選</i></span></label>
+    <label class="row">日期<input type="date" id="date"></label>
+    <label class="row">客人電話<input type="tel" id="phone" inputmode="tel" autocomplete="off" placeholder="0912345678" maxlength="20"></label>
+    <label class="row">客人姓名<input type="text" id="name" autocomplete="off" placeholder="可以只寫姓，沒有也可以" maxlength="40"></label>
+    <button class="main" id="go">做卡片</button>
+    <p class="msg" id="msg" role="status"></p>
+    <div id="after" hidden>
+      <button type="button" class="main" id="saveCard">存成圖片（4×6）</button>
+      <button type="button" class="line" id="print">直接列印</button>
+      <a class="text" id="view" target="_blank" rel="noopener">看客人的頁面</a>
+      <button type="button" class="text" id="next">做下一張</button>
+    </div>
+  </form>
+
+  <section id="result" aria-label="卡片"><canvas id="card" width="1200" height="1800"></canvas></section>
+
+  <section id="recent">
+    <h2>做過的卡片</h2>
+    <input type="search" id="find" placeholder="找姓名、電話或編號" aria-label="找姓名、電話或編號" autocomplete="off">
+    <div id="list"></div>
+    <button type="button" class="line" id="more" hidden>再看更早的</button>
+  </section>
+</main>
+<img id="paper" alt="">
+<script src="../config.js?v=2"></script>
+<script src="qr.js?v=1"></script>
+<script src="draw.js?v=1"></script>
+<script src="card.js?v=1"></script>
+</body></html>

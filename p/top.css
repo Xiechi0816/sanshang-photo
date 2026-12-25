@@ -1,0 +1,10 @@
+/* 天空、剪紙雲、高雄：客人的照片頁和店裡的輸入頁共用，和卡片同一套圖（id-card/source）。霧藍改了官網、LINE 選單也要一起改。 */
+:root { --paper: #fffaf0; --tag: #fffdf8; --ink: #2e1f16; --sub: #6f5a4b; --line: #e4d6c1; --blue: #567486; --blue-d: #445e6e; --string: #c9ab7c; --head: "Noto Serif TC", "Microsoft JhengHei", "PingFang TC", serif; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--paper); color: var(--ink); }
+.sky { --city: clamp(700px, 100vw, 1500px); padding: 20px 0 calc(var(--city) * .1667); text-align: center; background: url(city.svg) 50% 100.2% / var(--city) auto repeat-x var(--blue); }
+.cloud { width: min(100% - 24px, 440px); aspect-ratio: 1040 / 312; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 13px; background: url(cloud.svg) 0 0 / 100% 100% no-repeat; }
+.brand { display: inline-flex; align-items: center; gap: 7px; font: 900 17px/1.2 var(--head); color: #3f5a69; text-decoration: none; }
+h1 { font: 900 36px/1.25 var(--head); letter-spacing: .045em; }
+a:focus-visible, button:focus-visible { outline: 3px solid #d9a441; outline-offset: 3px; }

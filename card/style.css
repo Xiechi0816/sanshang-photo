@@ -1,0 +1,42 @@
+/* 店裡用的「雲端證件照」輸入頁。顏色和官網同一套。 */
+body { font: 500 18px/1.55 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif; }
+h2 { font: 900 27px/1.3 var(--head); }
+nav { display: flex; justify-content: center; gap: 22px; width: min(100% - 40px, 960px); margin: 12px auto 0; }
+nav a, nav button { font-size: 16px; color: var(--sub); text-decoration: underline; text-underline-offset: 5px; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+.main, .line { min-height: 56px; padding: 8px 26px; border-radius: 99px; font-weight: 700; font-size: 19px; transition: background-color .2s, transform .1s; }
+.main { background: var(--blue); color: #fff; } .main:hover { background: var(--blue-d); } .main:active, .line:active { transform: scale(.98); } .main:disabled { background: #b9c5cc; cursor: default; }
+.line { border: 2px solid var(--blue); color: var(--blue-d); } .line:hover { background: #eef2f1; }
+.text { padding: 8px 6px; color: var(--sub); text-decoration: underline; text-underline-offset: 5px; } .text:hover { color: var(--ink); }
+input:not([type=file]) { width: 100%; min-height: 54px; padding: 8px 16px; border: 2px solid var(--line); border-radius: 14px; background: #fff; }
+input::placeholder { color: #a89a8c; }
+input:focus, .drop:focus-within { outline: 0; border-color: var(--blue); }
+.msg { min-height: 1.6em; margin-top: 12px; font-weight: 700; color: #9a4a26; } .msg.good { color: var(--blue-d); }
+.soft { color: var(--sub); font-size: 16px; }
+
+#login { width: min(100% - 48px, 380px); margin: 26px auto 80px; } #login label { display: block; margin-bottom: 8px; font-weight: 700; } #login .main { width: 100%; margin-top: 16px; }
+
+#desk { width: min(100% - 40px, 960px); margin: 22px auto 90px; display: grid; gap: 40px; }
+.drop { display: flex; align-items: center; gap: 18px; min-height: 148px; margin: 18px 0 20px; padding: 16px 20px; border: 2.5px dashed #b9a48c; border-radius: 22px; background: #fff; cursor: pointer; transition: background-color .2s, border-color .2s; }
+.drop:hover, .drop.over { background: #eef5f0; border-color: var(--blue); }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; } .drop img { height: 116px; max-width: 120px; object-fit: contain; box-shadow: 0 0 0 1px var(--line); }
+.drop b, .drop i { display: block; font-style: normal; } .drop b { font-size: 21px; } .drop i { color: var(--sub); font-size: 16px; white-space: pre-line; }
+.row { display: grid; grid-template-columns: 5em 1fr; align-items: center; margin-bottom: 14px; font-weight: 700; } .row input { font-weight: 500; }
+#form .main { width: 100%; margin-top: 8px; }
+#result canvas { display: block; width: min(100%, 390px); height: auto; margin: 0 auto; box-shadow: 0 0 0 1px var(--line), 0 22px 40px -26px rgba(60, 34, 16, .6); }
+#after { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-top: 6px; text-align: center; } #after .line { width: 100%; } #after .main, #after .line { grid-column: 1 / -1; }
+#recent { grid-column: 1 / -1; padding-top: 34px; border-top: 1px solid var(--line); } #find { max-width: 380px; margin: 14px 0 8px; }
+.made { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 14px 2px; border-bottom: 1px solid var(--line); }
+.made b { display: inline-block; min-width: 5.2em; margin-right: 14px; } .made small { display: block; color: var(--sub); font-size: 15px; } .made.off b, .made.off span { color: #9b8f82; text-decoration: line-through; }
+.made > div:last-child { display: flex; align-items: center; gap: 12px; } .made button { font-size: 16px; } .made .line { min-height: 44px; padding: 4px 20px; }
+#paper { display: none; }
+
+@media (min-width: 860px) {
+  .sky { --city: 740px; padding-top: 14px; } .cloud { width: 336px; padding-bottom: 9px; } .cloud h1 { font-size: 29px; } .cloud .brand { font-size: 15px; }
+  nav { justify-content: flex-end; margin-top: 0; }
+  #desk { grid-template-columns: 1fr 390px; gap: 44px 70px; align-items: start; margin-top: 4px; }
+}
+/* 直接列印：只印卡片，紙張 4×6 吋、不留邊 */
+@page { size: 4in 6in; margin: 0; }
+@media print { body { background: #fff; } body > * { display: none !important; } #paper { display: block !important; width: 4in; height: 6in; } }

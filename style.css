@@ -7,6 +7,7 @@ label{display:block;font-weight:700;margin:12px 0 6px}
 input,select,textarea{width:100%;font-size:18px;padding:12px;border:1px solid #E6DFD3;border-radius:10px;background:#fff}
 button{font-size:20px;font-weight:700;border:0;border-radius:12px;padding:16px;width:100%;cursor:pointer}
 .primary{background:#1E4D45;color:#fff}.secondary{background:#fff;border:2px solid #1E4D45;color:#1E4D45}
+a.secondary{display:block;border-radius:12px;padding:14px;font-size:20px;font-weight:700;text-align:center;text-decoration:none}
 .pick{background:#B04A26;color:#fff;font-size:22px}
 #thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 #thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px}
