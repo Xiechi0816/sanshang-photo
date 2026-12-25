@@ -30,6 +30,7 @@ input:focus, .drop:focus-within { outline: 0; border-color: var(--blue); }
 .made { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 14px 2px; border-bottom: 1px solid var(--line); }
 .made b { display: inline-block; min-width: 5.2em; margin-right: 14px; } .made small { display: block; color: var(--sub); font-size: 15px; } .made.off b, .made.off span { color: #9b8f82; text-decoration: line-through; }
 .made > div:last-child { display: flex; align-items: center; gap: 12px; } .made button { font-size: 16px; } .made .line { min-height: 44px; padding: 4px 20px; }
+.made .ask { flex-wrap: wrap; } .ask p { font-size: 16px; font-weight: 700; color: #9a4a26; } #listMsg { margin-top: 4px; } #listMsg:empty { display: none; }
 #paper { display: none; }
 
 @media (min-width: 860px) {

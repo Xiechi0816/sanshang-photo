@@ -10,7 +10,7 @@
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const pretty = (v) => { const d = v.normalize("NFKC").replace(/[\s()-]/g, ""); return /^09\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 7)}-${d.slice(7)}` : /^0[2-8]\d{7,8}$/.test(d) ? `${d.slice(0, 2)}-${d.slice(2)}` : v; };
   // photo：這張照片；card：已經存進雲端的資料，還沒存就是 null
-  const S = { photo: null, card: null, cards: [], more: null, unread: false, request: null, busy: false, ownDate: false, bg: null, next: null, drawn: null, drawing: Promise.resolve() };
+  const S = { photo: null, card: null, cards: [], more: null, unread: false, request: null, busy: false, ownDate: false, ask: null, bg: null, next: null, drawn: null, drawing: Promise.resolve() };
 
   const loadImage = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("圖片打不開")); i.src = src; });
   const form = () => ({ date: $("date").value, phone: pretty($("phone").value.trim()), name: $("name").value.trim().replace(/\s+/g, " ") });
@@ -110,25 +110,30 @@
   }
 
   // ---- 做過的卡片 ----
+  // 停用和刪除要再按一次確定。不用瀏覽器跳出來的視窗：有些 App 裡的瀏覽器不會顯示，按了像沒反應
+  const ASK = { off: ["客人掃 QR code 會看不到照片。照片還在雲端，之後可以恢復。", "確定停用"], "delete-test": ["雲端的照片會一起刪掉，不能復原。", "確定刪除"] };
+  const button = (c, what, text, look = "text") => `<button type="button" class="${look}" data-act="${what}" data-id="${esc(c.id)}">${text}</button>`;
+  const buttons = (c) => (S.ask && S.ask.id === c.id
+    ? `<div class="ask"><p>${ASK[S.ask.what][0]}</p>${button(c, "yes", ASK[S.ask.what][1], "line")}${button(c, "no", "先不要")}</div>`
+    : `<div>${button(c, "open", "打開", "line")}${c.off ? button(c, "on", "恢復") : button(c, "off", "停用")}${c.test ? button(c, "delete-test", "刪除測試卡") : ""}</div>`);
   function keep(card) { const i = S.cards.findIndex((c) => c.id === card.id); if (i < 0) S.cards.unshift(card); else S.cards[i] = card; list(); }
   function list() {
     const q = $("find").value.trim().toLowerCase(), digits = q.replace(/\D/g, "");
     const found = S.cards.filter((c) => !q || `${c.name} ${c.phone} ${c.orderNo} ${dotted(c.date)}`.toLowerCase().includes(q) || (digits.length > 2 && c.phone.replace(/\D/g, "").includes(digits)));
-    $("list").innerHTML = found.length ? found.map((c) => `<div class="made${c.off ? " off" : ""}"><div><b>${esc(c.name || "沒留姓名")}</b><span>${esc(c.phone)}</span><small>${esc([dotted(c.date), c.orderNo, c.off && "已停用"].filter(Boolean).join("・"))}</small></div>
-      <div><button type="button" class="line" data-act="open" data-id="${esc(c.id)}">打開</button><button type="button" class="text" data-act="${c.off ? "on" : "off"}" data-id="${esc(c.id)}">${c.off ? "恢復" : "停用"}</button>${c.test ? `<button type="button" class="text" data-act="delete-test" data-id="${esc(c.id)}">刪除測試卡</button>` : ""}</div></div>`).join("") : `<p class="soft">${S.unread ? "做過的卡片沒有載入，請重新整理頁面。" : !q ? "還沒有做過卡片。" : S.more ? "最近的找不到，按下面看更早的。" : "找不到，換個字找找看。"}</p>`;
+    $("list").innerHTML = found.length ? found.map((c) => `<div class="made${c.off ? " off" : ""}"><div><b>${esc(c.name || "沒留姓名")}</b><span>${esc(c.phone)}</span><small>${esc([dotted(c.date), c.orderNo, c.off && "已停用"].filter(Boolean).join("・"))}</small></div>${buttons(c)}</div>`).join("") : `<p class="soft">${S.unread ? "做過的卡片沒有載入，請重新整理頁面。" : !q ? "還沒有做過卡片。" : S.more ? "最近的找不到，按下面看更早的。" : "找不到，換個字找找看。"}</p>`;
     $("more").hidden = !S.more;
   }
   async function older() {
-    $("more").disabled = true;
-    try { const r = await call(`/cards?page=${encodeURIComponent(S.more)}`); S.more = r.next; S.cards.push(...r.cards.filter((c) => !S.cards.some((x) => x.id === c.id))); } catch (err) { alert(err.message); }
+    $("more").disabled = true; $("listMsg").textContent = "";
+    try { const r = await call(`/cards?page=${encodeURIComponent(S.more)}`); S.more = r.next; S.cards.push(...r.cards.filter((c) => !S.cards.some((x) => x.id === c.id))); } catch (err) { $("listMsg").textContent = err.message; }
     $("more").disabled = false; list();
   }
   async function pressed(e) {
-    const b = e.target.closest("[data-act]"), card = b && S.cards.find((c) => c.id === b.dataset.id);
-    if (!card || S.busy) return;
-    const who = card.name ? `${card.name}（${card.phone}）` : card.phone, what = b.dataset.act;
-    if (what === "off" && !confirm(`停用 ${who}？\n客人掃 QR code 會看不到照片。照片還在雲端，之後可以恢復。`)) return;
-    if (what === "delete-test" && !confirm(`刪除測試卡 ${who}？\n雲端的照片會一起刪掉。`)) return;
+    const b = e.target.closest("[data-act]"), card = b && S.cards.find((c) => c.id === b.dataset.id), ask = S.ask;
+    if (!card || S.busy || (ask && Date.now() - ask.at < 400)) return; // 連點兩下，第二下不算
+    let what = b.dataset.act; S.ask = null; $("listMsg").textContent = "";
+    if (ASK[what]) { S.ask = { id: card.id, what, at: Date.now() }; return list(); }
+    if (what === "yes" && ask) what = ask.what; else if (what === "yes" || what === "no") return list();
     b.disabled = true;
     try {
       if (what === "open") {
@@ -144,7 +149,7 @@
         const { card: now } = await act({ id: card.id, action: what }); keep(now);
         if (S.card && S.card.id === now.id) { S.card = now; say(now.off ? "這張已經停用，客人掃了打不開。" : "恢復了，原本的 QR code 可以用。", !now.off); }
       }
-    } catch (err) { alert(err.message); }
+    } catch (err) { $("listMsg").textContent = err.message; }
     b.disabled = false; render(); list();
   }
 
@@ -159,7 +164,7 @@
   }
 
   $("login").onsubmit = (e) => { e.preventDefault(); localStorage.setItem(KEY, $("token").value.trim()); $("token").value = ""; $("loginMsg").textContent = "登入中…"; start(); };
-  $("logout").onclick = () => { localStorage.removeItem(KEY); blank(); S.cards = []; S.more = null; $("list").innerHTML = ""; login(); };
+  $("logout").onclick = () => { localStorage.removeItem(KEY); blank(); S.cards = []; S.more = S.ask = null; $("list").innerHTML = ""; login(); };
   $("form").onsubmit = go;
   $("file").onchange = (e) => pick(e.target.files[0]);
   for (const id of ["date", "phone", "name"]) $(id).oninput = () => { if (id === "date") S.ownDate = true; say(""); render(); };
