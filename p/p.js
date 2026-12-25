@@ -44,7 +44,7 @@
     if (res.status === 403) return none("這張照片已經停止提供", "還需要電子檔的話，請打電話或用 LINE 問我們。");
     if (!res.ok) return later();
     try { info = await res.json(); } catch { return later(); }
-    const rows = [["訂單編號", info.cardNo], ["日期", info.date.replace(/-/g, ".")], ["姓名", info.name], ["電話", info.phone]];
+    const rows = [["訂單編號", info.orderNo], ["日期", info.date.replace(/-/g, ".")], ["姓名", info.name], ["電話", info.phone]];
     $("info").replaceChildren(...rows.filter(([, v]) => v).map(([t, v]) => { const d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = t; dd.textContent = v; d.append(dt, dd); return d; }));
     $("info").hidden = false;
     try { await shown; } catch { return later(); }

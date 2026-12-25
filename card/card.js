@@ -10,7 +10,7 @@
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const pretty = (v) => { const d = v.normalize("NFKC").replace(/[\s()-]/g, ""); return /^09\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 7)}-${d.slice(7)}` : /^0[2-8]\d{7,8}$/.test(d) ? `${d.slice(0, 2)}-${d.slice(2)}` : v; };
   // photo：這張照片；card：已經存進雲端的資料，還沒存就是 null
-  const S = { photo: null, card: null, cards: [], more: null, unread: false, request: null, busy: false, ownDate: false, bg: null, drawing: Promise.resolve() };
+  const S = { photo: null, card: null, cards: [], more: null, unread: false, request: null, busy: false, ownDate: false, bg: null, next: null, drawn: null, drawing: Promise.resolve() };
 
   const loadImage = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("圖片打不開")); i.src = src; });
   const form = () => ({ date: $("date").value, phone: pretty($("phone").value.trim()), name: $("name").value.trim().replace(/\s+/g, " ") });
@@ -32,18 +32,18 @@
   function login(text = "") { $("desk").hidden = $("nav").hidden = true; $("login").hidden = false; $("loginMsg").textContent = text; $("token").focus(); }
   function render() {
     const f = form(), card = S.card, dirty = changed();
-    $("title").textContent = card ? `卡片 ${card.cardNo}` : "做一張卡片";
+    $("title").textContent = card ? `${card.name || `${card.phone} `}的卡片` : "做一張卡片";
     $("go").textContent = S.busy ? "存到雲端中…" : card ? "存好修改" : "做卡片";
     $("go").disabled = S.busy; $("go").hidden = Boolean(card) && !dirty && !S.busy;
     $("after").hidden = !card || dirty || card.off;
     if (card) $("view").href = link(card);
     $("thumb").hidden = !S.photo; if (S.photo) $("thumb").src = S.photo.img.src;
-    $("dropTitle").textContent = S.photo ? (card ? "換下一位客人的照片" : "換一張") : "放照片的電子檔";
+    $("dropTitle").textContent = S.photo ? (card ? "換下一位客人的照片" : "換一張") : "放證件照";
     const w = S.photo && S.photo.img.naturalWidth, h = S.photo && S.photo.img.naturalHeight;
-    $("dropText").textContent = S.photo ? `${w}×${h} 像素${Math.max(w, h) < 500 ? "，有點小，客人拿去印可能會糊" : ""}` : "客人掃 QR code 看到的就是這張。\n拖進來，或按這裡選";
+    $("dropText").textContent = S.photo ? `${w}×${h} 像素${Math.max(w, h) < 500 ? "，有點小，客人拿去印可能會糊" : ""}` : "會印在卡片左邊，客人掃 QR code 也看到這張。\n拖進來，或按這裡選";
     // 打字很快時只畫最後一次；存檔、列印會等這裡畫完
-    const view = { bg: S.bg, qr: card ? window.makeQr(link(card)) : null, ...f, cardNo: card ? card.cardNo : "" };
-    S.next = view; S.drawing = S.drawing.then(() => (S.next === view && S.bg ? drawCard($("card"), view) : null)).catch(() => {});
+    const view = { bg: S.bg, photo: S.photo && S.photo.img, qr: card ? window.makeQr(link(card)) : null, ...f, orderNo: card ? card.orderNo : "" };
+    S.next = view; S.drawing = S.drawing.then(async () => { if (S.next === view && S.bg) { await drawCard($("card"), view); S.drawn = view; } }).catch(() => {});
   }
   function blank() {
     S.photo = S.card = S.request = null; S.ownDate = false;
@@ -79,25 +79,32 @@
         body.set("photo", S.photo.blob, "photo");
         r = await call("/cards", { method: "POST", body });
       }
-      show(r.card); say(was ? "改好了，QR code 不變。" : "做好了。左邊的空位留給你貼照片。", true);
+      show(r.card); say(`${was ? "改好了，QR code 不變。" : "做好了，可以印了。"}${orderText(r)}`, true);
     } catch (err) { say(err.message); }
     S.busy = false; render();
   }
+  const orderText = ({ card, orderChecked }) => (card.orderNo ? `訂單編號 ${card.orderNo}。` : orderChecked ? "這支電話查不到訂單，訂單編號先空著。" : "訂單資料庫沒有回應，訂單編號先空著。等一下從下面按「打開」會再查一次。");
   function show(card) { S.card = card; for (const k of ["date", "phone", "name"]) $(k).value = card[k]; keep(card); }
 
   // ---- 存圖、列印 ----
-  const fileName = (c) => `雲端證件照_${c.date.replace(/-/g, "")}_${c.name ? `${c.name.replace(/[\\/:*?"<>|]/g, "")}_` : ""}${c.cardNo}.jpg`;
-  async function saveCard() {
+  const fileName = (c) => `${["雲端證件照", c.date.replace(/-/g, ""), c.name.replace(/[\\/:*?"<>|]/g, "") || c.phone, c.orderNo].filter(Boolean).join("_")}.jpg`;
+  // 還沒畫好就存，會印出空的卡片：寧可說清楚，也不要給一張空的
+  async function picture() {
     await S.drawing;
-    const blob = await cardFile($("card")), file = new File([blob], fileName(S.card), { type: "image/jpeg" });
+    if (!S.next || S.drawn !== S.next || !S.next.photo || !S.next.qr) { say("卡片沒有畫好，請重新整理頁面，再從「做過的卡片」打開。"); return null; }
+    return cardFile($("card"));
+  }
+  async function saveCard() {
+    const blob = await picture(); if (!blob) return;
+    const file = new File([blob], fileName(S.card), { type: "image/jpeg" });
     if (/iPhone|iPad|Android/.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } }
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file.name });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     say("圖片在電腦的「下載」資料夾，用 4×6 印。", true);
   }
   async function print() {
-    await S.drawing;
-    const src = URL.createObjectURL(await cardFile($("card")));
+    const blob = await picture(); if (!blob) return;
+    const src = URL.createObjectURL(blob);
     $("paper").src = src; await $("paper").decode().catch(() => {});
     window.print(); setTimeout(() => URL.revokeObjectURL(src), 60000);
   }
@@ -106,8 +113,8 @@
   function keep(card) { const i = S.cards.findIndex((c) => c.id === card.id); if (i < 0) S.cards.unshift(card); else S.cards[i] = card; list(); }
   function list() {
     const q = $("find").value.trim().toLowerCase(), digits = q.replace(/\D/g, "");
-    const found = S.cards.filter((c) => !q || `${c.name} ${c.phone} ${c.cardNo} ${dotted(c.date)}`.toLowerCase().includes(q) || (digits.length > 2 && c.phone.replace(/\D/g, "").includes(digits)));
-    $("list").innerHTML = found.length ? found.map((c) => `<div class="made${c.off ? " off" : ""}"><div><b>${esc(c.name || "沒留姓名")}</b><span>${esc(c.phone)}</span><small>${esc(dotted(c.date))}・${esc(c.cardNo)}${c.off ? "・已停用" : ""}</small></div>
+    const found = S.cards.filter((c) => !q || `${c.name} ${c.phone} ${c.orderNo} ${dotted(c.date)}`.toLowerCase().includes(q) || (digits.length > 2 && c.phone.replace(/\D/g, "").includes(digits)));
+    $("list").innerHTML = found.length ? found.map((c) => `<div class="made${c.off ? " off" : ""}"><div><b>${esc(c.name || "沒留姓名")}</b><span>${esc(c.phone)}</span><small>${esc([dotted(c.date), c.orderNo, c.off && "已停用"].filter(Boolean).join("・"))}</small></div>
       <div><button type="button" class="line" data-act="open" data-id="${esc(c.id)}">打開</button><button type="button" class="text" data-act="${c.off ? "on" : "off"}" data-id="${esc(c.id)}">${c.off ? "恢復" : "停用"}</button>${c.test ? `<button type="button" class="text" data-act="delete-test" data-id="${esc(c.id)}">刪除測試卡</button>` : ""}</div></div>`).join("") : `<p class="soft">${S.unread ? "做過的卡片沒有載入，請重新整理頁面。" : !q ? "還沒有做過卡片。" : S.more ? "最近的找不到，按下面看更早的。" : "找不到，換個字找找看。"}</p>`;
     $("more").hidden = !S.more;
   }
@@ -119,15 +126,17 @@
   async function pressed(e) {
     const b = e.target.closest("[data-act]"), card = b && S.cards.find((c) => c.id === b.dataset.id);
     if (!card || S.busy) return;
-    const who = `${card.name || card.phone}（${card.cardNo}）`, what = b.dataset.act;
+    const who = card.name ? `${card.name}（${card.phone}）` : card.phone, what = b.dataset.act;
     if (what === "off" && !confirm(`停用 ${who}？\n客人掃 QR code 會看不到照片。照片還在雲端，之後可以恢復。`)) return;
     if (what === "delete-test" && !confirm(`刪除測試卡 ${who}？\n雲端的照片會一起刪掉。`)) return;
     b.disabled = true;
     try {
       if (what === "open") {
-        const blob = await (await call(`/photo?k=${card.token}`, { raw: true })).blob();
-        S.photo = { blob, img: await loadImage(URL.createObjectURL(blob)), id: newId() }; show(card);
-        say(card.off ? "這張已經停用，客人掃了打不開。要用的話先按「恢復」。" : ""); $("title").scrollIntoView({ behavior: "smooth", block: "start" });
+        // 還沒有訂單編號的，打開時再查一次：訂單可能是後來才建的
+        const [res, r] = await Promise.all([call(`/photo?k=${card.token}`, { raw: true }), card.orderNo ? { card } : act({ id: card.id, action: "update", date: card.date, phone: card.phone, name: card.name })]);
+        const blob = await res.blob(), img = await loadImage(URL.createObjectURL(blob));
+        S.photo = { blob, img, id: newId() }; show(r.card);
+        say(card.off ? "這張已經停用，客人掃了打不開。要用的話先按「恢復」。" : orderText(r), !card.off); $("title").scrollIntoView({ behavior: "smooth", block: "start" });
       } else if (what === "delete-test") {
         await act({ id: card.id, action: what }); S.cards = S.cards.filter((c) => c.id !== card.id);
         if (S.card && S.card.id === card.id) blank();
@@ -162,6 +171,6 @@
   document.addEventListener("paste", (e) => { const f = [...(e.clipboardData ? e.clipboardData.files : [])][0]; if (f && !$("desk").hidden) pick(f); });
 
   blank();
-  loadImage("bg.png?v=1").then((i) => { S.bg = i; render(); }).catch(() => say("卡片底圖沒有載入，請重新整理。"));
+  loadImage("bg.png?v=2").then((i) => { S.bg = i; render(); }).catch(() => say("卡片底圖沒有載入，請重新整理。"));
   start();
 })();

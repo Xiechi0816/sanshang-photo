@@ -22,7 +22,7 @@
 <main id="desk" hidden>
   <form id="form" novalidate>
     <h2 id="title">做一張卡片</h2>
-    <label class="drop" id="drop"><input type="file" id="file" accept="image/jpeg,image/png"><img id="thumb" alt="" hidden><span><b id="dropTitle">放照片的電子檔</b><i id="dropText">客人掃 QR code 看到的就是這張。
+    <label class="drop" id="drop"><input type="file" id="file" accept="image/jpeg,image/png"><img id="thumb" alt="" hidden><span><b id="dropTitle">放證件照</b><i id="dropText">會印在卡片左邊，客人掃 QR code 也看到這張。
 拖進來，或按這裡選</i></span></label>
     <label class="row">日期<input type="date" id="date"></label>
     <label class="row">客人電話<input type="tel" id="phone" inputmode="tel" autocomplete="off" placeholder="0912345678" maxlength="20"></label>
@@ -41,7 +41,7 @@
 
   <section id="recent">
     <h2>做過的卡片</h2>
-    <input type="search" id="find" placeholder="找姓名、電話或編號" aria-label="找姓名、電話或編號" autocomplete="off">
+    <input type="search" id="find" placeholder="找姓名、電話或訂單編號" aria-label="找姓名、電話或訂單編號" autocomplete="off">
     <div id="list"></div>
     <button type="button" class="line" id="more" hidden>再看更早的</button>
   </section>
@@ -49,6 +49,6 @@
 <img id="paper" alt="">
 <script src="../config.js?v=2"></script>
 <script src="qr.js?v=1"></script>
-<script src="draw.js?v=1"></script>
-<script src="card.js?v=1"></script>
+<script src="draw.js?v=2"></script>
+<script src="card.js?v=2"></script>
 </body></html>
