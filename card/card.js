@@ -40,7 +40,7 @@
     $("thumb").hidden = !S.photo; if (S.photo) $("thumb").src = S.photo.img.src;
     $("dropTitle").textContent = S.photo ? (card ? "換下一位客人的照片" : "換一張") : "放證件照";
     const w = S.photo && S.photo.img.naturalWidth, h = S.photo && S.photo.img.naturalHeight;
-    $("dropText").textContent = S.photo ? `${w}×${h} 像素${Math.max(w, h) < 500 ? "，有點小，客人拿去印可能會糊" : ""}` : "會印在卡片左邊，客人掃 QR code 也看到這張。\n拖進來，或按這裡選";
+    $("dropText").textContent = S.photo ? `${w}×${h} 像素${Math.max(w, h) < 500 ? "，有點小，客人拿去印可能會糊" : ""}` : "會印在卡片左邊，客人掃 QR code 也看到這張。\n按這裡選原檔，不要用截圖。";
     // 打字很快時只畫最後一次；存檔、列印會等這裡畫完
     const view = { bg: S.bg, photo: S.photo && S.photo.img, qr: card ? window.makeQr(link(card)) : null, ...f, orderNo: card ? card.orderNo : "" };
     S.next = view; S.drawing = S.drawing.then(async () => { if (S.next === view && S.bg) { await drawCard($("card"), view); S.drawn = view; } }).catch(() => {});
@@ -176,6 +176,6 @@
   document.addEventListener("paste", (e) => { const f = [...(e.clipboardData ? e.clipboardData.files : [])][0]; if (f && !$("desk").hidden) pick(f); });
 
   blank();
-  loadImage("bg.png?v=2").then((i) => { S.bg = i; render(); }).catch(() => say("卡片底圖沒有載入，請重新整理。"));
+  loadImage("bg.png?v=4").then((i) => { S.bg = i; render(); }).catch(() => say("卡片底圖沒有載入，請重新整理。"));
   start();
 })();

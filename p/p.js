@@ -6,6 +6,12 @@
   const url = (path, extra = "") => `${API}${path}?k=${encodeURIComponent(k)}${extra}`;
   // iPad 的瀏覽器會自稱是 Mac，要多看有沒有觸控
   const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), phone = apple || /Android/.test(ua), inLine = /\bLine\//i.test(ua);
+  // 保存半年，算法和卡片上印的一樣（site/card/draw.js 的 until）：沒有那一天就用當月最後一天
+  function until(date) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || ""); if (!m) return "";
+    const y = +m[1], n = +m[2] + 5, last = new Date(Date.UTC(y, n + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(y, n, Math.min(+m[3], last))).toISOString().slice(0, 10).replace(/-/g, ".");
+  }
   let info = null, file = null, getting = null;
 
   function tip(text, ok = false) { $("tip").textContent = text; $("tip").className = ok ? "ok" : ""; }
@@ -44,7 +50,7 @@
     if (res.status === 403) return none("這張照片已經停止提供", "還需要電子檔的話，請打電話或用 LINE 問我們。");
     if (!res.ok) return later();
     try { info = await res.json(); } catch { return later(); }
-    const rows = [["訂單編號", info.orderNo], ["日期", info.date.replace(/-/g, ".")], ["姓名", info.name], ["電話", info.phone]];
+    const rows = [["訂單編號", info.orderNo], ["日期", info.date.replace(/-/g, ".")], ["下載期限", until(info.date)], ["姓名", info.name], ["電話", info.phone]];
     $("info").replaceChildren(...rows.filter(([, v]) => v).map(([t, v]) => { const d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = t; dd.textContent = v; d.append(dt, dd); return d; }));
     $("info").hidden = false;
     try { await shown; } catch { return later(); }
