@@ -21,12 +21,20 @@ function unusable(f) {
 }
 function dedupeKey(f) { return `${f.name}|${f.size}|${f.lastModified}`; }
 
+// 說明一律寫在頁面上：LINE 等 App 裡的瀏覽器不一定會顯示跳出來的視窗，客人會以為照片都加進去了。
+function pickMessage(lines) {
+  $("pickMsg").textContent = lines.join("\n");
+  $("pickMsg").hidden = !lines.length;
+}
+
 $("pickBtn").onclick = () => $("fileInput").click();
 $("fileInput").onchange = async (e) => {
   const picked = [...e.target.files];
   e.target.value = "";
+  const say = [];
+  pickMessage(say);
   if (picked.length > MAX_PER_PICK) {
-    alert(`一次最多選 ${MAX_PER_PICK} 張，您選了 ${picked.length} 張。請分批加入，照片不會不見。`);
+    pickMessage([`一次最多選 ${MAX_PER_PICK} 張，您選了 ${picked.length} 張，這次都還沒加入。請分批再選一次，已經加入的照片不會不見。`]);
     return;
   }
   let added = 0, skipped = 0;
@@ -38,14 +46,15 @@ $("fileInput").onchange = async (e) => {
     if (state.seen.has(key)) { skipped += 1; continue; }
     const copiesNow = Number($("copies").value) || 1;
     const printsNow = state.files.reduce((s, x) => s + x.copies, 0);
-    if (printsNow + copiesNow > MAX_PER_ORDER) { alert(`一筆訂單最多 ${MAX_PER_ORDER} 張（含每張份數），超過的請另開一筆或跟店家聯絡。`); break; }
+    if (printsNow + copiesNow > MAX_PER_ORDER) { say.push(`一筆訂單最多 ${MAX_PER_ORDER} 張（含每張份數），超過的沒有加入，請另開一筆或跟店家聯絡。`); break; }
     state.seen.add(key);
     state.files.push({ file: f, size: $("size").value, copies: Number($("copies").value), done: false });
     added += 1;
     addThumb(f);
   }
   updateProgress(`已加入 ${state.files.length} 張${skipped ? `（跳過重複 ${skipped} 張）` : ""}，可再分批加入`);
-  if (rejected.length) alert(`有 ${rejected.length} 個檔案不能洗（不是照片、是空檔，或超過 60MB），已略過：\n${rejected.slice(0, 5).join("\n")}`);
+  if (rejected.length) say.push(`有 ${rejected.length} 個檔案不能洗（不是照片、是空檔，或超過 60MB），已略過：`, ...rejected.slice(0, 5));
+  pickMessage(say);
   updateQuote();
 };
 
@@ -186,7 +195,7 @@ async function uploadAll(orderId) {
   if (failed) throw failed.reason;
 }
 
-// ---- 複製：先試 navigator.clipboard，LIFF 內可能被擋，退回 execCommand，再退回 prompt 讓客人長按複製 ----
+// ---- 複製：先試 navigator.clipboard，LIFF 內可能被擋，退回 execCommand，再退回頁面上一格選好的字讓客人長按複製 ----
 function legacyCopy(text) {
   const ta = document.createElement("textarea");
   ta.value = text;
@@ -200,13 +209,21 @@ function legacyCopy(text) {
   document.body.removeChild(ta);
   return ok;
 }
+function showToCopy(text, btn) {
+  const old = btn.nextElementSibling;
+  const box = old && old.className === "copy-fallback" ? old : el("input", "copy-fallback");
+  box.value = text; box.readOnly = true;
+  box.setAttribute("aria-label", "長按這裡複製");
+  if (box !== old) btn.after(box);
+  box.focus(); box.select();
+}
 async function copyText(text, btn) {
   let ok = false;
   try {
     if (navigator.clipboard && window.isSecureContext !== false) { await navigator.clipboard.writeText(text); ok = true; }
   } catch { ok = false; }
   if (!ok) ok = legacyCopy(text);
-  if (!ok) { window.prompt("請長按下方文字全選後複製：", text); }
+  if (!ok && btn) showToCopy(text, btn);
   if (btn) {
     const original = btn.dataset.label || btn.textContent;
     btn.dataset.label = original;
@@ -328,7 +345,7 @@ function lockForm(locked) {
 }
 
 $("submitBtn").onclick = async () => {
-  if (!state.files.length) { alert("請先加入照片"); return; }
+  if (!state.files.length) { showError("請先加入照片"); return; }
   if (!$("nickname").value.trim()) { showError("請填您的稱呼（取件核對用）"); $("nickname").focus(); return; }
   if (!validPhone($("phone").value)) { showError("請填正確的聯絡電話（手機 09 開頭 10 碼，或市話含區碼）"); $("phone").focus(); return; }
   $("submitBtn").disabled = true;

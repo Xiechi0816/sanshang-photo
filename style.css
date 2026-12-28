@@ -1,41 +1,58 @@
-*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC",system-ui,sans-serif;background:#F7F3EB;color:#2A2A2A;font-size:18px}
-.wrap{max-width:640px;margin:0 auto;padding:16px 16px 120px}
-header{background:#1E4D45;color:#fff;padding:18px 16px}header h1{margin:0;font-size:26px}
-.reassure{position:sticky;top:0;background:#FDF3D7;color:#7A5200;padding:12px 16px;font-weight:700;z-index:5}
-.card{background:#fff;border:1px solid #E6DFD3;border-radius:14px;padding:16px;margin:14px 0}
-label{display:block;font-weight:700;margin:12px 0 6px}
-input,select,textarea{width:100%;font-size:18px;padding:12px;border:1px solid #E6DFD3;border-radius:10px;background:#fff}
-button{font-size:20px;font-weight:700;border:0;border-radius:12px;padding:16px;width:100%;cursor:pointer}
-.primary{background:#1E4D45;color:#fff}.secondary{background:#fff;border:2px solid #1E4D45;color:#1E4D45}
-a.secondary{display:block;border-radius:12px;padding:14px;font-size:20px;font-weight:700;text-align:center;text-decoration:none}
-.pick{background:#B04A26;color:#fff;font-size:22px}
-#thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-#thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px}
-#progress{font-size:28px;font-weight:800;text-align:center;margin:10px 0}
-.bar{height:18px;background:#E6DFD3;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:#1E4D45;width:0;transition:width .2s}
-.muted{color:#6B665E;font-size:15px}.warn{background:#FDF3D7;color:#7A5200;border-radius:10px;padding:12px;font-weight:700}
-.order{border:1px solid #E6DFD3;border-radius:12px;padding:14px;margin:10px 0;background:#fff}
-.order .state{display:inline-block;background:#1E4D45;color:#fff;border-radius:999px;padding:2px 12px;font-size:15px}
-.order button{margin-top:8px}
-[hidden]{display:none !important}
-.paybox{background:#FDF3D7;color:#5A3D00;border-radius:12px;padding:14px;margin:12px 0;font-size:19px;line-height:1.6}
-.paybox .pay-title{font-size:20px;font-weight:800;margin-bottom:6px}
-.paybox ol{margin:6px 0 10px;padding-left:24px}.paybox li{margin:4px 0;font-weight:700}
-.pay-list{list-style:none;margin:8px 0 0;padding:0}
-.pay-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;padding:10px 0;border-top:1px solid #E6DFD3;font-size:20px}
-.pay-list li:first-child{border-top:0}
-.pay-list .k{min-width:5.5em;color:#6B665E;font-weight:700}
-.pay-list .v{font-weight:800}
-.big-num{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:26px;font-weight:800;letter-spacing:1px;word-break:break-all;user-select:all;-webkit-user-select:all}
-.copy-btn{margin-top:10px;font-size:18px;padding:12px}
-.copy-btn.copied{background:#1E4D45;color:#fff}
-.error-msg{background:#FBE4DC;color:#8A2E12;border-radius:10px;padding:12px;font-weight:700}
-.result{border:3px solid #1E4D45}
-.result-label{font-size:18px;color:#6B665E;font-weight:700}
-.order-id{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:32px;font-weight:900;color:#1E4D45;word-break:break-all;margin:4px 0;user-select:all;-webkit-user-select:all}
-.result-section{border-top:1px solid #E6DFD3;margin-top:14px;padding-top:12px}
-.result-section p{margin:4px 0;font-size:19px;line-height:1.6}
-.result-title{font-size:20px;font-weight:800;color:#1E4D45;margin-bottom:6px}
-.status{display:inline-block;background:#1E4D45;color:#fff;border-radius:999px;padding:6px 16px;font-size:20px;font-weight:800}
-.final-tip{margin-top:16px;background:#FDF3D7;color:#7A5200;border:2px solid #E0B44C;border-radius:12px;padding:16px;font-size:22px;font-weight:900;line-height:1.5}
-.in-store{margin-top:14px;background:#EAF2EF;color:#1E4D45;border-radius:10px;padding:12px 14px;font-size:18px;font-weight:800}
+/* 客人上傳照片的頁面。雲海、天際線和顏色在 p/top.css，和證件照小卡同一套。 */
+body { font: 500 18px/1.6 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; background: url(p/sky.webp) var(--at, 50%) 0 / max(100%, 720px) auto no-repeat var(--paper); -webkit-text-size-adjust: 100%; }
+@media (max-width: 720px) { body { --at: 4%; } }
+.sky { background: none; }
+.sky h1 { font-size: clamp(30px, 9vw, 40px); }
+.reassure { width: min(100% - 12px, 460px); margin: 10px auto 0; color: var(--navy); font-weight: 700; font-size: clamp(14px, 4.1vw, 16px); text-align: center; } .reassure span { display: block; text-wrap: balance; }
+a { color: inherit; }
+
+.sheet { width: min(100% - 28px, 620px); margin: 26px auto 50px; padding: 4px 22px 28px; background: var(--paper); border: 1px solid #d6cdb9; box-shadow: 0 10px 30px rgba(47, 72, 88, .14); }
+.sheet > section { padding: 24px 0 26px; } .sheet > section + section { border-top: 1px solid var(--line); }
+@media (max-width: 720px) { .sheet { margin-top: 44px; } }
+@media (min-width: 700px) { .sheet { padding: 10px 44px 40px; } }
+
+label { display: block; margin: 18px 0 7px; font-weight: 700; } section > label:first-child { margin-top: 0; }
+input, select, textarea, button { font: inherit; color: inherit; }
+input, select, textarea { width: 100%; min-height: 54px; padding: 8px 16px; border: 2px solid var(--line); border-radius: 12px; background: #fff; }
+select { appearance: none; padding-right: 42px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23567486' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") calc(100% - 16px) 50% no-repeat; }
+textarea { display: block; padding: 12px 16px; resize: vertical; }
+input::placeholder { color: #a89a8c; } input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--blue); } input:disabled, textarea:disabled { background: #f1efe8; color: var(--sub); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .pair label { margin-top: 0; }
+
+button { min-height: 56px; padding: 9px 24px; border: 0; border-radius: 99px; font-weight: 700; font-size: 19px; line-height: 1.35; cursor: pointer; transition: background-color .2s, transform .1s; } button:active { transform: scale(.98); }
+.pick, .primary { display: block; width: 100%; color: #fff; } .pick { background: var(--blue); } .pick:hover { background: var(--blue-d); }
+.primary { background: var(--navy); font-size: 20px; } .primary:hover { background: #243947; } button:disabled { background: #b9c5cc; cursor: default; }
+.secondary { min-height: 48px; background: none; border: 2px solid var(--blue); color: var(--blue-d); font-size: 17px; } .secondary:hover { background: #eef2f1; } .secondary:disabled { border-color: #b9c5cc; background: none; color: #8fa0aa; }
+.copy-btn.copied { background: var(--blue); color: #fff; }
+
+.muted { margin-top: 12px; color: var(--sub); font-size: 16px; }
+.in-store { margin: 16px 0 20px; padding: 11px 16px; border-radius: 12px; background: #e9eff1; color: var(--navy); font-weight: 700; font-size: 17px; text-wrap: balance; }
+.warn { margin-top: 16px; color: #7a5a1e; font-weight: 700; font-size: 16px; text-wrap: pretty; }
+.error-msg { margin: 14px 0; padding: 12px 16px; border-radius: 12px; background: #f8e9df; color: #8a4120; font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
+
+#thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 14px; margin: 18px 4px 0; } #thumbs:empty { display: none; }
+#thumbs img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; box-shadow: 0 0 0 3px #fff, 0 0 0 4px var(--line); }
+#progress { margin: 18px 0 9px; font-weight: 700; font-size: 20px; line-height: 1.4; text-align: center; color: var(--navy); }
+.bar { height: 10px; border-radius: 99px; background: #e4e8e6; overflow: hidden; } .bar i { display: block; width: 0; height: 100%; border-radius: 99px; background: var(--blue); transition: width .2s; }
+
+#payFirstLabel { display: flex; gap: 12px; align-items: flex-start; margin: 20px 0 14px; } #payFirst { flex: none; width: 26px; min-height: 26px; height: 26px; margin: 1px 0 0; padding: 0; accent-color: var(--blue); }
+.paybox { padding: 18px 20px; border-radius: 14px; background: #f7efdd; font-size: 17px; }
+.pay-title { font-weight: 700; font-size: 18px; color: var(--navy); } .paybox ol { margin: 8px 0 4px; padding-left: 1.4em; } .paybox p { margin-top: 10px; }
+.pay-list { margin: 10px 0 0; padding: 0; list-style: none; } .pay-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 0; border-top: 1px solid #e3d6b8; }
+.pay-list .k { flex: 0 0 4.4em; color: #7a6a4c; } .pay-list .v { font-weight: 700; } .pay-list .copy-btn { margin: 4px 0; }
+.big-num { font-size: 22px; letter-spacing: .03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.copy-fallback { margin-top: 10px; user-select: all; -webkit-user-select: all; }
+#last5Box { margin-top: 14px; } #last5 { margin: 12px 0; font-size: 22px; letter-spacing: .12em; }
+#quoteBox { margin: 20px 0 14px; font: 900 23px/1.45 var(--head); color: var(--navy); } #quoteBox:empty { display: none; } #quoteBox + .primary, #quoteBox + .error-msg + .primary { margin-top: 18px; }
+
+.result { scroll-margin-top: 12px; } .result-label { font-weight: 700; color: var(--sub); }
+.order-id { margin: 2px 0 12px; font-weight: 700; font-size: 36px; line-height: 1.25; letter-spacing: .02em; color: var(--navy); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.result-section { margin-top: 26px; } .result-section h2 { margin-bottom: 8px; font: 900 22px/1.4 var(--head); color: var(--navy); }
+.status { padding: 13px 18px; border-radius: 12px; background: #e9eff1; color: var(--navy); font-weight: 700; }
+.final-tip { margin-top: 26px; padding: 16px 20px; border-radius: 14px; background: var(--navy); color: #fff; font-weight: 700; font-size: 19px; }
+
+footer h2 { margin-bottom: 14px; font: 900 24px/1.3 var(--head); }
+.row { display: flex; gap: 18px; padding: 12px 0; border-top: 1px solid rgba(251, 244, 233, .16); text-decoration: none; }
+.row b { flex: 0 0 2.6em; font-weight: 500; color: #a9bcc7; } .row span a { display: block; padding: 3px 0; text-decoration: none; }
+.chat { display: block; margin-top: 20px; padding: 13px; border-radius: 99px; background: var(--paper); color: var(--ink); font-weight: 700; text-align: center; text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

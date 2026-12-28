@@ -1,63 +1,79 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>三上富祥照相館｜照片上傳洗照片</title><link rel="stylesheet" href="style.css"></head>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fdf6ee">
+<title>三上富祥照相館｜照片上傳洗照片</title>
+<link rel="icon" href="card/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700&amp;family=Noto+Serif+TC:wght@900&amp;display=swap">
+<link rel="stylesheet" href="p/top.css?v=2"><link rel="stylesheet" href="style.css?v=2"></head>
 <body>
-<header><h1>照片上傳・洗照片</h1></header>
-<div class="reassure">不用另外註冊帳號。照片僅供本店沖洗。取件後想刪除照片，在 LINE 告訴我們就可以。</div>
-<div class="wrap">
-  <div class="card">
+<div class="sky">
+  <header><a class="brand" href="https://xiechi0816.github.io/sanshang/"><img src="card/mark.svg" alt="" width="22" height="30">三上富祥照相館</a><h1>照片上傳・洗照片</h1></header>
+  <p class="reassure"><span>不用另外註冊帳號。照片僅供本店沖洗。</span><span>取件後想刪除照片，在 LINE 告訴我們就可以。</span></p>
+</div>
+<main class="sheet">
+  <section>
     <label for="nickname">您的稱呼（取件核對用）</label>
     <input id="nickname" placeholder="例如：王小姐" autocomplete="name" required>
     <label for="phone">聯絡電話（必填，取件通知用）</label>
     <input id="phone" type="tel" placeholder="例如：0912345678" autocomplete="tel" inputmode="tel" required>
-    <div class="in-store">📷 證件照請到店拍攝，現場拍、現場洗</div>
-    <label for="size">尺寸</label>
-    <select id="size"><option value="4x6">4x6</option><option value="3x5">3x5</option></select>
-    <label for="copies">每張洗幾份</label>
-    <select id="copies"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+    <p class="in-store">證件照請到店拍攝，現場拍、現場洗</p>
+    <div class="pair">
+      <div><label for="size">尺寸</label>
+      <select id="size"><option value="4x6">4x6</option><option value="3x5">3x5</option></select></div>
+      <div><label for="copies">每張洗幾份</label>
+      <select id="copies"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+    </div>
     <p class="muted">不同尺寸請分批加入同一筆訂單，張數會合併計價；分兩次傳會變兩筆訂單，湊 100 張優惠要在同一筆裡加完。</p>
-  </div>
+  </section>
 
-  <div class="card">
+  <section>
     <button type="button" class="pick" id="pickBtn">＋ 加入照片（可分批加）</button>
     <input type="file" id="fileInput" accept="image/*,.heic,.heif" multiple hidden>
+    <p class="error-msg" id="pickMsg" role="alert" hidden></p>
     <p class="muted" id="pickHint"></p>
     <div id="thumbs"></div>
-    <div id="progress">尚未加入照片</div>
+    <div id="progress" role="status">尚未加入照片</div>
     <div class="bar"><i id="barFill"></i></div>
     <p class="warn">上傳中請勿離開，鎖螢幕或切換 App 會中斷；中斷後重新選同一批，已傳完的會自動跳過。</p>
-  </div>
+  </section>
 
-  <div class="card">
+  <section>
     <label for="note">備註（選填，例如：女兒畢業照、哪幾張要多洗）</label>
     <textarea id="note" rows="3"></textarea>
-    <label id="payFirstLabel"><input type="checkbox" id="payFirst" style="width:auto"> 我想先郵局轉帳付款（100 張以上需先付訂金 50% 或全付）</label>
+    <label id="payFirstLabel"><input type="checkbox" id="payFirst"><span>我想先郵局轉帳付款（100 張以上需先付訂金 50% 或全付）</span></label>
     <div id="paymentBox" class="paybox">收款資訊載入中…</div>
-    <div id="quoteBox" style="font-size:22px;font-weight:800;margin:12px 0"></div>
+    <div id="quoteBox" role="status"></div>
+    <p class="error-msg" id="errorMsg" role="alert" hidden></p>
     <button type="button" class="primary" id="submitBtn">送出訂單開始洗</button>
-    <p class="error-msg" id="errorMsg" hidden></p>
-  </div>
+  </section>
 
-  <div class="card result" id="result" hidden>
+  <section class="result" id="result" hidden>
     <div class="result-label">您的訂單編號</div>
     <div class="order-id" id="resOrderId"></div>
     <button type="button" class="secondary copy-btn" id="copyOrderBtn">複製訂單編號</button>
     <div class="result-section">
-      <div class="result-title">取件說明</div>
+      <h2>取件說明</h2>
       <p id="resPickup"></p>
     </div>
     <div class="result-section">
-      <div class="result-title">付款</div>
+      <h2>付款</h2>
       <div id="resPayment"></div>
     </div>
     <div class="result-section">
-      <div class="result-title">目前狀態</div>
-      <div class="status" id="resStatus">照片上傳中，請勿離開…</div>
+      <h2>目前狀態</h2>
+      <div class="status" id="resStatus" role="status">照片上傳中，請勿離開…</div>
     </div>
-    <div class="final-tip">付款後請在 LINE 聊天框輸入訂單編號，方便我們查詢有沒有付錢。</div>
-  </div>
-</div>
-<script src="config.js"></script>
-<script src="app.js"></script>
+    <p class="final-tip">付款後請在 LINE 聊天框輸入訂單編號，方便我們查詢有沒有付錢。</p>
+  </section>
+</main>
+<footer>
+  <h2>三上富祥照相館</h2>
+  <a class="row" href="https://www.google.com/maps/dir/?api=1&amp;destination=%E9%AB%98%E9%9B%84%E5%B8%82%E4%B8%89%E6%B0%91%E5%8D%80%E5%BB%BA%E5%B7%A5%E8%B7%AF442%E8%99%9F" target="_blank" rel="noopener"><b>地址</b><span>高雄市三民區建工路 442 號</span></a>
+  <div class="row"><b>電話</b><span><a href="tel:073838333">07-3838333</a><a href="tel:0937074080">0937-074-080</a><a href="tel:0970750803">0970-750-803</a></span></div>
+  <div class="row"><b>營業</b><span>週一至週六 09:30–19:30<br>週日公休</span></div>
+  <a class="chat" href="https://line.me/R/ti/p/@068tmxne">用 LINE 問店家</a>
+</footer>
+<script src="config.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body></html>
