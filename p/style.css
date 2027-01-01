@@ -31,6 +31,6 @@ dt { flex: 0 0 4.4em; color: var(--blue); } dd { font-weight: 700; overflow-wrap
 
 footer h2 { font: 900 24px/1.3 var(--head); margin-bottom: 14px; }
 .line { display: flex; gap: 18px; padding: 12px 0; border-top: 1px solid rgba(251, 244, 233, .16); text-decoration: none; }
-.line b { flex: 0 0 2.6em; font-weight: 500; color: #a9bcc7; } .line span a { display: block; padding: 3px 0; text-decoration: none; } .line span a + a { margin-top: 2px; }
+.line b { flex: 0 0 2.6em; font-weight: 500; color: #a9bcc7; } .line span a { display: block; min-height: 44px; padding: 8px 0; text-decoration: none; } .line span a:first-child { margin-top: -8px; } .line span a:last-child { margin-bottom: -8px; }
 .chat { display: block; margin-top: 20px; padding: 13px; border-radius: 99px; background: #fffdf8; color: var(--ink); font-weight: 700; text-align: center; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { figure.wait { animation: none; } }

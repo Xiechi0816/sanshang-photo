@@ -41,7 +41,8 @@ summary span { font: 700 16px/1.5 "Noto Sans TC", sans-serif; color: #8a6424; }
 .meta { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 6px; color: var(--sub); font-size: 16px; } .meta a { color: var(--blue-d); font-weight: 700; text-underline-offset: 4px; }
 .order .warn { margin-top: 10px; padding: 9px 14px; border-radius: 10px; background: #f7efdd; color: #6d4f16; font-weight: 700; font-size: 16px; }
 .clue { margin-top: 10px; font-weight: 700; } .clue b { margin-left: 4px; font-size: 24px; letter-spacing: .06em; color: var(--navy); font-variant-numeric: tabular-nums; }
-.note { margin-top: 10px; } .folder { margin-top: 8px; color: var(--sub); font-size: 15px; }
+.note { margin-top: 10px; } .folder { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 6px; color: var(--sub); font-size: 15px; } .folder a { padding: 9px 0; color: var(--blue-d); font-weight: 700; font-size: 16px; text-underline-offset: 4px; }
+.who, .note, .folder span { font-family: "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; } /* 客人打的字用內建字型，才不會一個字一種樣子 */
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 16px; } .acts:empty { display: none; }
 .order > .msg, .order > .soft { margin-top: 12px; }
 

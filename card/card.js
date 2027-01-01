@@ -160,7 +160,15 @@
       if (!$("login").hidden) { $("loginMsg").textContent = err.message; return; }
       S.cards = []; S.more = null; S.unread = true; // 清單沒載入也能做新卡片
     }
-    $("login").hidden = true; $("desk").hidden = $("nav").hidden = false; list(); render();
+    $("login").hidden = true; $("desk").hidden = $("nav").hidden = false; list(); render(); paper();
+  }
+
+  // 印刷用的底圖 850 KB，登入後才下載
+  let paperAsked = false;
+  function paper() {
+    if (paperAsked) return;
+    paperAsked = true;
+    loadImage("bg.png?v=4").then((i) => { S.bg = i; render(); }).catch(() => { paperAsked = false; say("卡片底圖沒有載入，請重新整理。"); });
   }
 
   $("login").onsubmit = (e) => { e.preventDefault(); localStorage.setItem(KEY, $("token").value.trim()); $("token").value = ""; $("loginMsg").textContent = "登入中…"; start(); };
@@ -176,6 +184,5 @@
   document.addEventListener("paste", (e) => { const f = [...(e.clipboardData ? e.clipboardData.files : [])][0]; if (f && !$("desk").hidden) pick(f); });
 
   blank();
-  loadImage("bg.png?v=4").then((i) => { S.bg = i; render(); }).catch(() => say("卡片底圖沒有載入，請重新整理。"));
   start();
 })();

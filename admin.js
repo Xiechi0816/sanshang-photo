@@ -11,6 +11,7 @@ const isTest = (o) => Boolean(o.test || /測試|test/i.test(String(o.nickname ||
 let orders = null, can = [];
 let ask = null; // 正在確認的那一筆：{ id, action, value 打到一半的金額, sure 要再確認一次的金額, problem, mark }
 let busy = ""; // 送出中的訂單編號
+let readAt = 0; // 上次讀訂單的時間
 let reads = 0, visit = 0; // 第幾次讀取、第幾次登入；晚到的舊回應靠它們認出來丟掉
 let calm = 0; // 按鈕剛換過的半秒內不收，手指連點兩下才不會按到新換上來的「確定」
 const failed = new Map(); // 訂單編號 → 這一筆上次沒成功的說明
@@ -105,6 +106,8 @@ function warningsFor(o) {
 
 // ---- 頁面上的確認區 ----
 const MONEY = ["confirm-payment", "record-balance"];
+// 取件付現最常見：還沒收齊的，按「客人已取件」時順便問錢，一次按完
+const askPaid = (o) => dueOf(o) > 0 && can.includes("record-balance");
 const paidText = (o) => (o.payment.confirmedAmount ? `\n這筆已收 ${o.payment.confirmedAmount} 元，退款請自行處理。` : "");
 const SURE = {
   "reject-payment": { text: (o) => `郵局明細查不到 ${o.id} 的入帳？訂單會退回「待付款」，請再聯絡客人。`, yes: "確定退回" },
@@ -113,6 +116,7 @@ const SURE = {
 };
 function askFor(o) {
   const no = button(o, "close", "先不要", "line");
+  if (ask.action === "picked-up") return `<p>這筆還差 ${dueOf(o)} 元，客人這次付了嗎？</p>${ask.problem ? `<p class="msg" role="alert">${esc(ask.problem)}</p>` : ""}${button(o, "paid", `收到 ${dueOf(o)} 元，已取件`, "main")}${button(o, "unpaid", "還沒付，先記已取件", "line")}${button(o, "close", "先不要", "text")}`;
   if (!MONEY.includes(ask.action)) return `<p>${esc(SURE[ask.action].text(o))}</p>${button(o, "go", SURE[ask.action].yes, "main")}${no}`;
   if (ask.sure != null) {
     const why = o.total == null ? `這筆還沒有報價，系統不知道應收多少。真的收到 ${ask.sure} 元嗎？` : `您填 ${ask.sure} 元，比應收的 ${dueOf(o)} 元還多。郵局入帳真的是這個金額嗎？`;
@@ -125,6 +129,12 @@ function askFor(o) {
     ${ask.problem ? `<p class="msg" role="alert">${esc(ask.problem)}</p>` : ""}${button(o, "go", first ? "記下去，開始洗" : "記下去", "main")}${no}`;
 }
 
+// 直接打開 Google 雲端硬碟的那個資料夾（要用店裡的帳號登入才看得到）
+function folderOf(o) {
+  const link = /^[\w-]{10,}$/.test(String(o.folderId || "")) ? `<a href="https://drive.google.com/drive/folders/${o.folderId}" target="_blank" rel="noopener">打開照片資料夾</a>` : "";
+  return link || o.folder ? `<p class="folder">${link}${o.folder ? `<span>${esc(o.folder)}</span>` : ""}</p>` : "";
+}
+
 function card(o) {
   const items = o.items.map((l) => `${esc(l.label || l.size)} × ${esc(l.count)} 張${l.copies > 1 ? ` × ${esc(l.copies)} 份` : ""}`).join("、");
   const price = o.kind === "id-photo" ? "證件照價格待店家確認" : o.total == null ? "轉真人報價" : `NT$ ${o.total}`;
@@ -135,7 +145,7 @@ function card(o) {
     <p class="meta">${telOf(o.phone)}<span>${esc(o.id)}</span><span>${esc(timeOf(o.createdAt))}</span><span>要洗 ${esc(o.totalPrints)} 張，照片傳了 ${esc(o.uploadedCount)}／${esc(filesOf(o))}</span></p>
     ${clue ? `<p class="clue">${clue}</p>` : ""}${warningsFor(o)}
     ${o.note ? `<p class="note">備註：${esc(o.note)}</p>` : ""}
-    ${o.folder ? `<p class="folder">資料夾：${esc(o.folder)}</p>` : ""}
+    ${folderOf(o)}
     <div class="${open ? "ask" : "acts"}">${open ? askFor(o) : buttonsFor(o)}</div>
     ${busy === o.id ? '<p class="soft">處理中…</p>' : failed.has(o.id) ? `<p class="msg" role="alert">${esc(failed.get(o.id).text)}</p>` : ""}
   </article>`;
@@ -166,6 +176,7 @@ function draw({ focus = false } = {}) {
 async function load() {
   if (!token()) return needLogin();
   const turn = ++reads;
+  readAt = Date.now();
   $("refresh").disabled = true; $("refresh").textContent = "讀取中…";
   let data, problem = "";
   try {
@@ -241,7 +252,8 @@ async function act(o, action, extra = {}) {
     await load(); // 先看清楚帳上有沒有變，才放開按鈕
     if (mine !== visit) return;
     busy = "";
-    return draw();
+    draw();
+    return;
   }
   ask = null; busy = ""; calm = Date.now() + 500;
   notice(doneText(o, action, extra.amount, data.order ? tidy(data.order) : o));
@@ -249,6 +261,16 @@ async function act(o, action, extra = {}) {
   orders = action === "delete-test" ? orders.filter((x) => x.id !== o.id) : orders.map((x) => (x.id === o.id && data.order ? tidy(data.order) : x));
   draw();
   load();
+  return true;
+}
+// 先記錢再記取件；記錢那一步沒成功就停住，不會變成「已取件、沒收錢」
+async function paidPickup(o) {
+  const amount = dueOf(o);
+  ask.problem = unsureOf(o, "record-balance", amount);
+  if (ask.problem) return draw();
+  if (!await act(o, "record-balance", { amount })) return;
+  const now = orders.find((x) => x.id === o.id);
+  if (now && now.state === "洗好待取" && await act(now, "picked-up")) notice(`${whoOf(now)} 記下收到 ${amount} 元，已取件。`);
 }
 
 // 全形數字、逗號、空白、「元」都接受；其他一律擋下，不猜
@@ -256,12 +278,15 @@ function amountOf(text) {
   const t = String(text).normalize("NFKC").replace(/NT\$|[$,\s元]/gi, "");
   return /^\d{1,7}$/.test(t) && Number(t) > 0 ? Number(t) : null;
 }
+// 上一次按的那筆錢還不知道有沒有記到，就不能換一個金額再記，不然兩筆都會記下去
+function unsureOf(o, action, amount) {
+  const last = pending.get(`${o.id}|${action}`);
+  return last && last.unsure && last.amount !== amount ? `上次的 ${last.amount} 元還不知道有沒有記到。請先按上面的「重新整理」，看清楚已經收多少再填` : "";
+}
 function go(o) {
   if (!MONEY.includes(ask.action)) return act(o, ask.action);
   const amount = ask.sure ?? amountOf(ask.value), due = dueOf(o);
-  const last = pending.get(`${o.id}|${ask.action}`);
-  ask.problem = last && last.unsure && last.amount !== amount ? `上次的 ${last.amount} 元還不知道有沒有記到。請先按上面的「重新整理」，看清楚已經收多少再填`
-    : amount == null ? "請填收到的金額，例如 120" : ask.action === "record-balance" && amount > due ? `還沒付的是 ${due} 元，請填 1 到 ${due}` : "";
+  ask.problem = unsureOf(o, ask.action, amount) || (amount == null ? "請填收到的金額，例如 120" : ask.action === "record-balance" && amount > due ? `還沒付的是 ${due} 元，請填 1 到 ${due}` : "");
   if (ask.problem) return draw({ focus: true });
   // 多打一個 0 記下去就改不回來，所以超過應收金額要再問一次
   if (ask.sure == null && amount > due) { ask.sure = amount; calm = Date.now() + 500; return draw(); }
@@ -272,8 +297,12 @@ function press(id, what) {
   if (!o || busy || Date.now() < calm) return undefined;
   if (what === "close") { ask = null; return draw(); }
   if (what === "edit") { ask.sure = null; return draw({ focus: true }); }
+  if (what === "paid" || what === "unpaid") {
+    if (!ask || ask.id !== id || ask.action !== "picked-up") return undefined;
+    return what === "paid" ? paidPickup(o) : act(o, "picked-up");
+  }
   if (what === "go") return ask && ask.id === id ? go(o) : undefined;
-  if (!MONEY.includes(what) && !SURE[what]) { ask = null; return act(o, what); }
+  if (!MONEY.includes(what) && !SURE[what] && !(what === "picked-up" && askPaid(o))) { ask = null; return act(o, what); }
   failed.delete(id); calm = Date.now() + 500;
   ask = { id, action: what, value: what === "record-balance" ? String(dueOf(o)) : "", sure: null, problem: "", mark: markOf(o) };
   return draw({ focus: true });
@@ -304,6 +333,8 @@ $("login").onsubmit = (e) => {
 };
 $("logout").onclick = () => { localStorage.removeItem(TOKEN_KEY); needLogin(); };
 $("refresh").onclick = () => { failed.clear(); return load(); };
+// 手機切回這一頁時自動更新，免得看著早上的舊單；正在填金額或送出時不動它
+document.addEventListener("visibilitychange", () => { if (!document.hidden && orders && !busy && !ask && Date.now() - readAt > 30000) return load(); });
 $("exportOrders").onclick = () => download("/orders/export.csv", "photo-orders.csv");
 $("exportLedger").onclick = () => download("/orders/ledger.csv", "photo-ledger.csv");
 if (token()) { screen(true); $("orders").innerHTML = '<p class="empty">讀取訂單中…</p>'; }

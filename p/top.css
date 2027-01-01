@@ -2,7 +2,7 @@
 :root { --paper: #fffdf8; --navy: #2f4858; --ink: #2e1f16; --sub: #5d6f7a; --line: #e2dac8; --blue: #567486; --blue-d: #445e6e; --cream: #fbf7f1; --head: "Noto Serif TC", "Microsoft JhengHei", "PingFang TC", serif; }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-body { background: var(--paper); color: var(--ink); }
+body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; background: var(--paper); color: var(--ink); } body > footer { margin-top: auto; } /* 內容短的頁面（登入）頁尾也貼著底，下面不會空一塊 */
 .sky { padding: 26px 20px 0; text-align: center; background: url(sky.webp) var(--at, 50%) 0 / max(100%, 720px) auto no-repeat var(--paper); }
 .brand { display: inline-flex; align-items: center; gap: 7px; font: 900 17px/1.2 var(--head); color: var(--navy); text-decoration: none; }
 h1 { font: 900 38px/1.25 var(--head); letter-spacing: .045em; color: var(--navy); }

@@ -8,7 +8,10 @@ const CONCURRENCY = 3; // 同時只傳 3 張，避免低階手機閃退
 const MAX_PER_ORDER = 199;
 const MAX_FILE_BYTES = 60 * 1024 * 1024; // 和伺服器同一個上限
 
-const state = { files: [], seen: new Set(), orderId: null, orderToken: null, uploaded: 0, payCfg: null };
+const LINE_CHAT = "https://line.me/R/oaMessage/@068tmxne/?"; // 後面接要幫客人帶好的話，只帶訂單編號
+const SHOTS_SHOWN = 12; // 縮圖先排這麼多，其他收起來，不然傳 100 張要捲很久才到送出
+
+const state = { files: [], seen: new Set(), orderId: null, orderToken: null, uploaded: 0, payCfg: null, quote: null, sending: false, allShots: false };
 const $ = (id) => document.getElementById(id);
 
 // 客人頁只有一般洗照片（4x6 / 3x5）。
@@ -37,7 +40,7 @@ $("fileInput").onchange = async (e) => {
     pickMessage([`一次最多選 ${MAX_PER_PICK} 張，您選了 ${picked.length} 張，這次都還沒加入。請分批再選一次，已經加入的照片不會不見。`]);
     return;
   }
-  let added = 0, skipped = 0;
+  let skipped = 0;
   const rejected = [];
   for (const f of picked) {
     if (unusable(f)) { rejected.push(f.name); continue; }
@@ -48,36 +51,81 @@ $("fileInput").onchange = async (e) => {
     const printsNow = state.files.reduce((s, x) => s + x.copies, 0);
     if (printsNow + copiesNow > MAX_PER_ORDER) { say.push(`一筆訂單最多 ${MAX_PER_ORDER} 張（含每張份數），超過的沒有加入，請另開一筆或跟店家聯絡。`); break; }
     state.seen.add(key);
-    state.files.push({ file: f, size: $("size").value, copies: Number($("copies").value), done: false });
-    added += 1;
-    addThumb(f);
+    const item = { file: f, key, size: $("size").value, copies: Number($("copies").value), done: false };
+    state.files.push(item);
+    addShot(item);
   }
-  updateProgress(`已加入 ${state.files.length} 張${skipped ? `（跳過重複 ${skipped} 張）` : ""}，可再分批加入`);
+  showAdded(skipped ? `（跳過重複 ${skipped} 張）` : "");
   if (rejected.length) say.push(`有 ${rejected.length} 個檔案不能洗（不是照片、是空檔，或超過 60MB），已略過：`, ...rejected.slice(0, 5));
   pickMessage(say);
   updateQuote();
 };
 
+function showAdded(extra = "") {
+  const n = state.files.length;
+  updateProgress(n ? `已加入 ${n} 張${extra}，可再分批加入` : "尚未加入照片");
+  $("sendInfo").hidden = !n;
+  foldShots();
+}
+// 只管要不要收合，不碰進度文字：傳完再按「看全部」不能又變回「可再分批加入」
+function foldShots() {
+  const n = state.files.length;
+  $("thumbs").className = n > SHOTS_SHOWN && !state.allShots ? "short" : "";
+  $("allShots").hidden = n <= SHOTS_SHOWN;
+  $("allShots").textContent = state.allShots ? "收起來" : `看全部 ${n} 張`;
+}
+$("allShots").onclick = () => { state.allShots = !state.allShots; foldShots(); };
+
+// 每張一格：縮圖、尺寸份數、移除。讀不出縮圖的（有些手機的 HEIC）也要有一格，客人才看得到、拿得掉。
 // 只做小縮圖，不預覽原圖（原圖預覽是閃退主因）。縮圖併發上限 2，避免一次選 40 張同時解碼 OOM。
 let thumbActive = 0; const thumbQueue = [];
-function addThumb(file) { thumbQueue.push(file); pumpThumbs(); }
+function addShot(item) {
+  const name = item.file.name, dot = name.lastIndexOf(".");
+  item.tile = el("figure", "shot");
+  item.pic = el("span", "pic", dot > 0 ? name.slice(dot + 1, dot + 6).toUpperCase() : "照片");
+  const x = el("button", "take-out", "×");
+  x.type = "button";
+  x.setAttribute("aria-label", `移除 ${name}`);
+  x.onclick = () => removeShot(item);
+  item.tile.append(item.pic, el("figcaption", "", `${item.size}${item.copies > 1 ? `・${item.copies} 份` : ""}`), x);
+  $("thumbs").appendChild(item.tile);
+  thumbQueue.push(item);
+  pumpThumbs();
+}
+// 訂單建好後照片就定了，不能再拿掉，不然張數會和伺服器對不上
+function removeShot(item) {
+  const at = state.files.indexOf(item);
+  if (at < 0 || state.sending || state.orderId) return;
+  state.files.splice(at, 1);
+  state.seen.delete(item.key);
+  item.tile.remove();
+  pickMessage([]);
+  showAdded();
+  updateQuote();
+}
 async function pumpThumbs() {
   if (thumbActive >= 2 || !thumbQueue.length) return;
   thumbActive += 1;
   try { await makeThumb(thumbQueue.shift()); } finally { thumbActive -= 1; pumpThumbs(); }
 }
-async function makeThumb(file) {
+async function makeThumb(item) {
+  if (!state.files.includes(item)) return;
+  let bmp = null;
+  const canvas = document.createElement("canvas");
   try {
-    const bmp = await createImageBitmap(file, { resizeWidth: 128, resizeHeight: 128, resizeQuality: "low" });
-    const canvas = document.createElement("canvas");
-    canvas.width = bmp.width; canvas.height = bmp.height;
-    canvas.getContext("2d").drawImage(bmp, 0, 0);
+    // 只給寬度，高度照比例；兩個都給會把照片壓扁
+    bmp = await createImageBitmap(item.file, { resizeWidth: 200, resizeQuality: "low" });
+    // 有的舊手機不理 resizeWidth，照樣給原圖大小，所以這裡再縮一次
+    const small = Math.min(1, 200 / bmp.width);
+    canvas.width = Math.round(bmp.width * small); canvas.height = Math.max(1, Math.round(bmp.height * small));
+    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
     const img = document.createElement("img");
     img.src = canvas.toDataURL("image/jpeg", 0.6);
-    img.alt = file.name;
-    $("thumbs").appendChild(img);
-    bmp.close();
-  } catch { /* HEIC 等無法解碼時不顯示縮圖，照樣上傳原檔 */ }
+    img.alt = item.file.name;
+    item.pic.textContent = "";
+    item.pic.appendChild(img);
+  } catch { /* 讀不出來就留著檔案種類那幾個字，照樣上傳原檔 */ }
+  finally { bmp?.close(); canvas.width = canvas.height = 0; }
 }
 
 function items() {
@@ -124,28 +172,43 @@ function clearRequest() {
 let quoteSeq = 0;
 async function updateQuote() {
   const seq = ++quoteSeq;
-  if (!state.files.length) { $("quoteBox").textContent = ""; return; }
+  state.quote = null;
+  if (!state.files.length) { $("quoteBox").textContent = ""; showPay(); return; }
   let res, data;
   try {
     res = await fetch(`${API}/quote`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items() }) });
     data = await res.json();
   } catch {
     // 斷線時不能留著上一次的金額，會跟現在的張數對不上
-    if (seq === quoteSeq) $("quoteBox").textContent = "網路不穩，暫時算不出金額，送出訂單後會顯示";
+    if (seq === quoteSeq) { $("quoteBox").textContent = "網路不穩，暫時算不出金額，送出訂單後會顯示"; showPay(); }
     return;
   }
   if (seq !== quoteSeq) return;
   const quote = data.quote;
+  state.quote = (res.ok && quote) || null;
+  showPay();
   if (!res.ok || !quote) { $("quoteBox").textContent = data.error || "試算失敗，請稍後再試"; return; }
   $("quoteBox").textContent = quote.needsHuman
     ? `共 ${quote.totalPrints} 張，量大由店家確認價格`
-    : `共 ${quote.totalPrints} 張，NT$ ${quote.total}${quote.topUp ? "；" + quote.topUp.message : ""}`;
+    : `共 ${quote.totalPrints} 張 × ${quote.unitPrice} 元，NT$ ${quote.total}${quote.topUp ? "；" + quote.topUp.message : ""}`;
 }
+
+// 帳號等客人說要先轉帳、或張數多到一定要先付訂金才拿出來；取件付現的人不用看到一大塊
+function showPay() {
+  const d = state.quote && state.quote.deposit, must = Boolean(d && d.required);
+  $("payFirstLabel").hidden = must;
+  $("payNeed").hidden = !must;
+  $("payNeed").textContent = must ? `滿 100 張要先付訂金 ${d.depositAmount} 元，或直接全付 ${d.fullAmount} 元，入帳後才開始洗。` : "";
+  $("paymentBox").hidden = Boolean(state.orderId) || !(must || $("payFirst").checked); // 訂單成立後，下面的結果區有同一份
+}
+$("payFirst").onchange = showPay;
 
 function updateProgress(text) {
   $("progress").textContent = text;
   const total = state.files.length || 1;
   $("barFill").style.width = Math.round((state.uploaded / total) * 100) + "%";
+  // 送出鈕在進度條下面好幾個畫面，按完看不到上面，所以鈕上和結果區也跟著寫
+  if (state.sending) { $("submitBtn").textContent = `上傳中 ${state.uploaded} / ${state.files.length} 張`; if (state.orderId) $("resStatus").textContent = `照片上傳中 ${state.uploaded} / ${state.files.length} 張，請勿離開…`; }
 }
 
 function fileKey(f) {
@@ -275,9 +338,39 @@ function renderPaymentBox() {
   box.appendChild(ul);
 }
 
+// 用 LINE 帶好訂單編號：待付款的傳了會記成「客人說已轉帳」，所以字要寫清楚；其他狀態系統會回目前進度
+function lineLink(id, unpaid) {
+  // told：按過「轉好帳了」。不知道後來有沒有真的傳，所以之後只寫傳編號，不說付了沒
+  const a = el("a", "secondary to-line", unpaid === "told" ? "用 LINE 傳訂單編號" : unpaid ? "轉好帳了，用 LINE 傳訂單編號" : "用 LINE 問洗好了沒");
+  if (unpaid === true) a.onclick = () => { try { const last = JSON.parse(localStorage.getItem(LAST_KEY)); if (last.id === id) localStorage.setItem(LAST_KEY, JSON.stringify({ ...last, unpaid: "told" })); } catch {} };
+  a.href = LINE_CHAT + encodeURIComponent(id);
+  return a;
+}
+
+// 記住這支手機最後一筆的編號，關掉頁面也找得回來。只記編號、時間、有沒有先付款，不記姓名電話和取件碼。
+const LAST_KEY = "sanshang-photo-last";
+const LAST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+function rememberOrder(order) {
+  try { localStorage.setItem(LAST_KEY, JSON.stringify({ id: order.id, at: Date.now(), unpaid: order.state === "待付款" })); } catch {}
+}
+function showLastOrder() {
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem(LAST_KEY) || "null"); } catch {}
+  if (!last || typeof last.id !== "string" || !(Date.now() - last.at < LAST_TTL_MS)) return;
+  const day = new Date(last.at);
+  $("lastWhen").textContent = `您 ${day.getMonth() + 1}/${day.getDate()} 送出的訂單`;
+  $("lastId").textContent = last.id;
+  $("lastCopy").onclick = () => copyText(last.id, $("lastCopy"));
+  $("lastLine").appendChild(lineLink(last.id, last.unpaid));
+  $("lastGone").onclick = () => { try { localStorage.removeItem(LAST_KEY); } catch {} $("lastOrder").hidden = true; };
+  $("lastOrder").hidden = false;
+}
+
 // 送出後結果區：訂單編號大字＋複製、取件說明、轉帳條列、目前狀態、最後提醒。
 function renderResult(order, payment) {
   $("result").hidden = false;
+  $("lastOrder").hidden = true;
+  showPay();
   $("resOrderId").textContent = order.id;
   $("copyOrderBtn").onclick = () => copyText(order.id, $("copyOrderBtn"));
   $("resPickup").textContent = `取件時請報訂單編號（或取件碼 ${order.pickupCode}）。洗好後店家會用電話或 LINE 通知您來店取件。`;
@@ -321,10 +414,20 @@ function renderLast5Form(order) {
       input.disabled = true;
       msg.textContent = "已收到後五碼，店家核對郵局入帳明細後就會開洗。";
       $("resStatus").textContent = data.order.state;
+      showNext(data.order);
     } catch (e) { btn.disabled = false; msg.textContent = e.message; }
   };
   box.append(input, btn, msg);
   $("resPayment").appendChild(box);
+}
+
+// 送出之後客人下一步要做什麼
+function showNext(order) {
+  const unpaid = order.state === "待付款";
+  $("resNext").textContent = unpaid ? "轉帳後，請填上面的後五碼，或用 LINE 傳訂單編號給我們，方便我們查有沒有收到。" : "想知道洗好了沒，用 LINE 傳訂單編號就查得到。";
+  $("resLine").textContent = "";
+  $("resLine").appendChild(lineLink(order.id, unpaid));
+  rememberOrder(order);
 }
 
 function showError(msg) {
@@ -342,13 +445,20 @@ function validPhone(raw) {
 // 訂單建好後，稱呼、電話、備註就定了；欄位鎖住，免得客人以為改了有效。
 function lockForm(locked) {
   for (const id of ["pickBtn", "nickname", "phone", "note"]) $(id).disabled = locked;
+  $("shots").className = locked ? "locked" : "";
 }
 
+const OFFLINE = /failed to fetch|load failed|networkerror|network connection|offline/i; // Chrome、Safari、Firefox 斷線時的說法
+const SUBMIT_TEXT = "送出訂單開始洗";
 $("submitBtn").onclick = async () => {
   if (!state.files.length) { showError("請先加入照片"); return; }
   if (!$("nickname").value.trim()) { showError("請填您的稱呼（取件核對用）"); $("nickname").focus(); return; }
   if (!validPhone($("phone").value)) { showError("請填正確的聯絡電話（手機 09 開頭 10 碼，或市話含區碼）"); $("phone").focus(); return; }
   $("submitBtn").disabled = true;
+  state.sending = true;
+  // 傳到一半要關掉頁面時，瀏覽器會先問一次
+  window.onbeforeunload = (e) => { e.preventDefault(); e.returnValue = "照片還沒傳完"; return e.returnValue; };
+  $("submitBtn").textContent = "送出中…";
   lockForm(true);
   showError("");
   try {
@@ -376,6 +486,7 @@ $("submitBtn").onclick = async () => {
       throw e;
     }
     clearRequest();
+    state.sending = false;
     updateProgress(`完成！共 ${state.files.length} 張已送出`);
     // 通知店家的結果要明講：測試單靜默不通知會讓下單的人以為系統沒收到（2026-12-18 22:13 實測）。
     const notifyText = {
@@ -387,11 +498,17 @@ $("submitBtn").onclick = async () => {
     }[data.momNotify && data.momNotify.status] || "";
     $("resStatus").textContent = notifyText ? `${data.order.state}・${notifyText}` : data.order.state;
     renderLast5Form(data.order);
+    showNext(data.order);
     $("submitBtn").hidden = true;
     $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (err) {
-    showError(err.message);
+    // 連不上時瀏覽器給的是英文（Failed to fetch、Load failed），客人看不懂
+    showError(OFFLINE.test(err.message) ? "網路斷了一下。請再按一次送出，傳過的照片不會重傳，也不會變成兩筆訂單。" : err.message);
+    if (state.orderId) $("resStatus").textContent = "照片還沒傳完，請回到上面再按一次送出";
   } finally {
+    state.sending = false;
+    window.onbeforeunload = null;
+    $("submitBtn").textContent = SUBMIT_TEXT;
     $("submitBtn").disabled = false;
     lockForm(Boolean(state.orderId));
   }
@@ -401,4 +518,6 @@ fetch(`${API}/payment-config`).then((r) => r.json()).then((cfg) => {
   state.payCfg = cfg;
   renderPaymentBox();
 }).catch(() => { state.payCfg = { ready: false }; renderPaymentBox(); });
-
+showLastOrder();
+// 重新整理或按上一頁回來時，有的瀏覽器會自己把「先轉帳」勾回去，匯款資訊要跟著出來
+window.onpageshow = showPay;
